@@ -72,7 +72,11 @@ Plan and implications: [docs/layout-plan.md](docs/layout-plan.md). Measured plan
 **Approved decisions (spec deviations):**
 - Follow camera, drag-pan and area chips. No whole-gym zoom-out on phones.
 - About 10 NPCs (spec: 4–6).
-- The danger sector is the plan's painted strip. Only the segment of the lane in use is active.
+- The danger sector is the plan's painted strip. Only the segment of the lane in use is active. **It is hidden from the player** (owner, 19 Dec): no painted strip, overlay or warning bubble, and the player's route does not avoid it. The only visible cue is the lifter's reaction when the player walks in front during a snatch (Tempaus) or clean & jerk (Työntö) set; deadlifts on the platform carry no hazard.
+- **Flexibility** (owner, 19 Dec): Maastaveto and Takakyykky are always available; flexibility below their mobility requirement adds failure risk. Tempaus and Työntö are always available, but with too little flexibility they always fail ("En mä taivu tähän!"), and the replay rejects a success. Other exercises keep the mobility lock.
+- **Compact set panel** (owner, 19 Dec): no percentage presets.
+- **NPC focus** (owner, 19 Dec): an NPC does about 4 sets on one station with rests in between, then picks the next exercise. Little aimless walking.
+- "Ovi" and "Peiliseinä" are not shown (owner, 19 Dec). Starting energy is 275.
 - Phase 1 keeps the 13 exercises, each runnable on several stations of its kind.
 - The mirror wall is behind the dumbbell racks. **The protein bar (Protskubaari) and its energy shake are removed entirely** (owner, 19 Dec): no bar station, no `shake` action in the rules (server redeploy with the next backend release), no energy top-up. Proteiini-Pena stays and drinks from his own shaker.
 - Frame cache is 160.

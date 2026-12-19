@@ -4,7 +4,7 @@ import { distance, spot, stations, uses, lanes, inHazard, passable, hazardTiles,
 import { mulberry32 } from '../shared/scoring'
 import { seated } from '../game/room'
 
-it('protects player stations and telegraphs each platform lift before it starts',()=>{
+it('protects player stations and runs each platform lift with an internal warm-up before it starts',()=>{
   const crowd=new Crowd(mulberry32(8574),()=>{})
   let previous='idle', warnings=0, active=0
   const used=new Set<string>()
@@ -137,7 +137,7 @@ it('never stands on a machine spot or inside an active lane hazard, and walks ar
   run(crowd,0,600000,'',t=>{
     const phase=crowd.phase(t)
     for(const v of crowd.people){
-      if(v.state==='train'||v.state==='cool'||v.state==='walk'||v===crowd.lifting)continue
+      if(v.state==='train'||v.state==='cool'||v.state==='walk'||v.station||v===crowd.lifting)continue
       expect(anchors.has(key({x:Math.round(v.pos.x),y:Math.round(v.pos.y)})),`${v.id} rests on a machine`).toBe(false)
     }
     if(phase==='active'){
@@ -176,4 +176,82 @@ it('fidgets after four seconds of standing and stops on input',()=>{
   expect(f.update(4300,true)).toBe('')
   expect(f.update(8500,true)).not.toBe('')
   expect(f.update(8600,false)).toBe('')
+})
+
+const cardio=['treadmill','elliptical','bike','rower']
+it('commits to one exercise for four sets with rests in between and keeps the station reserved',()=>{
+  const crowd=new Crowd(mulberry32(4),()=>{})
+  const current=new Map<string,{station:string;sets:number;rests:number}>()
+  const done:{id:string;station:string;sets:number;rests:number}[]=[]
+  run(crowd,0,900000,'',()=>{
+    for(const v of crowd.people){
+      if(v===crowd.lifting||v.id==='pt')continue
+      if(v.state==='rest'&&v.station){
+        // Resting between sets: still reserved and standing at the machine.
+        expect(crowd.busy(v.station)).toBe(v)
+        expect(distance(v.pos,spot(v.station))).toBeLessThan(.01)
+      }
+      const c=current.get(v.id)
+      if(c&&c.station!==v.station){done.push({id:v.id,...c});current.delete(v.id)}
+      if(v.station&&(v.state==='train'||v.state==='rest'||v.state==='cool')){
+        const n=current.get(v.id)??{station:v.station,sets:0,rests:0}
+        n.sets=Math.max(n.sets,v.sets+(v.state==='train'?1:0));if(v.state==='rest')n.rests=Math.max(n.rests,v.sets)
+        current.set(v.id,n)
+      }
+    }
+  })
+  const normal=done.filter(b=>profiles[b.id as keyof typeof profiles].sets===undefined&&!['mirror'].includes(b.id)||b.id==='mirror')
+  expect(normal.length).toBeGreaterThan(20)
+  // Almost every block is the full four sets with three rests; only chat visits cut one short.
+  expect(normal.filter(b=>b.sets===4&&b.rests===3).length/normal.length).toBeGreaterThan(.8)
+  expect(normal.every(b=>b.sets<=4)).toBe(true)
+  // Cardio regulars and the phone sitter stay on one machine for a long block.
+  const long=done.filter(b=>b.id==='runner')
+  expect(long.every(b=>b.sets===1)).toBe(true)
+  expect(long.length).toBeLessThan(20)
+  expect(done.some(b=>b.id==='runner'&&cardio.includes(kindOf(b.station)))).toBe(true)
+})
+it('walks far less than before: most of the time is spent at a station',()=>{
+  for(const seed of [1,2,3]){
+    const crowd=new Crowd(mulberry32(seed),()=>{})
+    let walking=0,total=0
+    run(crowd,0,300000,'',t=>{
+      if(t<30000)return
+      for(const v of crowd.people){if(v.id==='pt')continue;total++;if(v.state==='walk')walking++}
+    })
+    // The aimless version walked about 45 % of the time.
+    expect(walking/total).toBeLessThan(.25)
+  }
+})
+it('lets the PT stand by the client through the client\'s four sets',()=>{
+  const crowd=new Crowd(mulberry32(15),()=>{})
+  const pt=crowd.people.find(v=>v.id==='pt')!, client=crowd.people.find(v=>v.id==='client')!
+  let trained=0,together=0
+  run(crowd,0,500000,'',t=>{
+    if(t<30000||!client.station||client.state==='walk')return
+    trained++
+    if(distance(pt.pos,client.pos)<3.5&&pt.state==='rest')together++
+  })
+  expect(trained).toBeGreaterThan(1000)
+  expect(together/trained).toBeGreaterThan(.9)
+})
+it('lets the platform lifter snatch, clean and jerk or deadlift; only snatch and jerk are dangerous',()=>{
+  const crowd=new Crowd(mulberry32(6),()=>{})
+  const kinds=new Map<string,{dangerous:boolean;poses:Set<string>;avoid:boolean;exposed:boolean}>()
+  run(crowd,0,1200000,'',t=>{
+    const l=crowd.lifting
+    if(!l||l.state!=='train')return
+    const k=kinds.get(crowd.kind)??{dangerous:true,poses:new Set<string>(),avoid:false,exposed:false}
+    kinds.set(crowd.kind,k)
+    k.poses.add(l.pose);k.dangerous=crowd.dangerous
+    if(crowd.avoid(t))k.avoid=true
+    if(crowd.exposed(t))k.exposed=true
+  })
+  expect([...kinds.keys()].sort()).toEqual(['deadlift','jerk','snatch'])
+  for(const [kind,k] of kinds){
+    expect([...k.poses]).toEqual([kind])
+    expect(k.dangerous).toBe(kind!=='deadlift')
+    expect(k.avoid).toBe(kind!=='deadlift')
+    expect(k.exposed).toBe(kind!=='deadlift')
+  }
 })
