@@ -13,7 +13,7 @@ function visitor(id:Role,pos:Point,until:number):Visitor{
   return {id,pos:{...pos},state:'rest',path:[],until,station:'',pose:'idle',attention:0,left:false}
 }
 // Everything a visitor may use: player stations (except the platform lanes and the bar) and NPC equipment.
-const all=[...stations,...uses].filter(s=>!['platform','bar'].includes(s.kind))
+const all=[...stations,...uses].filter(s=>s.kind!=='platform')
 // The phone scroller only sits where the room has a seat.
 const seats=all.filter(s=>['flatbench','bench'].includes(s.kind)).map(s=>s.name)
 const seated=all.filter(s=>['flatbench','bench','press','cable','extension'].includes(s.kind)).map(s=>s.name)

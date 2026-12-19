@@ -197,10 +197,10 @@ const flows={
     s=await t.S();assert.equal(s.place,'dumbbells-2');assert.deepEqual(s.pos,spot('dumbbells-2'))
     // Tap the floor: the open deck closes first, the next tap walks.
     await t.floor({x:17,y:9});s=await t.S();assert.equal(s.panel,'');assert.equal(s.path,0)
-    await t.walkTo('bar');await t.adv(400)
+    await t.walkTo('bench-incline');await t.adv(400)
     s=await t.S();assert(s.path>0)
     // Tap the same target again: stop on the spot, no deck, a single stop line.
-    await t.walkTo('bar')
+    await t.walkTo('bench-incline')
     s=await t.S();assert.equal(s.path,0);assert.equal(s.target,'')
     const stopAt=s.pos;await t.adv(1500)
     s=await t.S();assert.deepEqual(s.pos,stopAt);assert.equal(s.panel,'')
@@ -395,7 +395,7 @@ const flows={
     await t.close()
   },
 
-  async roarAndShake(){
+  async roar(){
     const t=await open();await t.start('tuula');await t.quiet()
     const boost=()=>t.g(g=>g.state.boost)
     await t.tap('#roar');let s=await t.S()
@@ -415,20 +415,8 @@ const flows={
     await t.tap('[data-do=lift]');assert(await t.page.locator('#roar').isDisabled())
     await t.until(g=>!g.active)
     assert.equal(await boost(),0)
-    // One shake only.
-    await t.station('bar')
-    const e0=(await t.S()).state.energy
-    await t.tap('[data-do=shake]')
-    s=await t.S();assert.equal(s.state.energy,Math.min(b.maxEnergy,e0+b.shake));assert.equal(s.panel,'')
-    await t.station('bar')
-    assert(await t.page.locator('[data-do=shake]').isDisabled())
-    assert.match(await t.page.locator('.panel.bar').innerText(),/Shaket loppu!/)
-    await t.page.locator('[data-do=shake]').dispatchEvent('click')
-    s=await t.S();assert.equal(s.log.filter(a=>a.kind==='shake').length,1)
     const ev=await t.events()
-    assert.equal(ev.said.filter(e=>e.msg==='Palautusjuoma!').length,1)
     assert.deepEqual(ev.said.filter(e=>/^(RÄ|NYT)/.test(e.msg)).map(e=>e.msg),['RÄH!','RÄÄÄÄH!!','NYT RÄHÄHTÄÄ!!!'])
-    await t.tap('[data-do=dismiss]')
     await t.tap('[data-do=pause]');await t.finish()
     await checkBreakdown(t,'tuula')
     await t.close()

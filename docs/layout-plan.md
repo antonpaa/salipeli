@@ -23,9 +23,8 @@ The plan has 37 pieces of equipment in 6 natural areas:
 - **Cardio:** 2 bikes, 2 cross-trainers, treadmill, rower. These sit by the entrance.
 - **Back room (bodyweight/core):** dip station, pull-up station, hip thrust, wall bars, ab crunch machine, ab bench, calf machine.
 
-**Missing from the plan but needed by the game:** the protein bar (spec §10, the shake mechanic) and the mirror (the mirror NPC). Proposal:
+**Missing from the plan but needed by the game:** the mirror (the mirror NPC). *Update 19 Dec: the owner removed the protein bar and its shake from the game entirely, so it is no longer placed.* Proposal:
 
-- Put the bar by the entrance.
 - Make the wall behind the dumbbell racks a mirror wall. That is where a real gym puts it.
 
 Both are drawn as dashed proposals in the SVG.
@@ -53,7 +52,7 @@ This also fixes package A's open items: diagonal resting bars, static extension 
 - Off-screen actors must be culled; that is the biggest saving.
 - The body-frame LRU should rise to 160 (perf finding 2), because there will be more NPCs and idle poses.
 
-**Rules and anti-cheat.** Server replay only sees exercise ids, roar, shake, crossings and plate drops, never positions. **A new floor plan therefore changes no server rule.** Server-side changes come only if new exercises are added: `equipment.json` → scoring, `scoreLimit` and a backend redeploy.
+**Rules and anti-cheat.** Server replay only sees exercise ids, roar, crossings and plate drops, never positions. **A new floor plan therefore changes no server rule.** Server-side changes come only if new exercises are added: `equipment.json` → scoring, `scoreLimit` and a backend redeploy.
 
 **Pacing.** Average station-to-station walks roughly double (about 6 → 12–15 tiles). That adds about 1–1.5 min to a typical 7:21 run, so the pacing simulator needs real path lengths. Walking speed (now 2.7 tiles/s ≈ 2 m/s at 0.75 m tiles) can rise if runs drift past 10 min.
 

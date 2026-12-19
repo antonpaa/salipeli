@@ -10,7 +10,7 @@
  "width": 30,
  "height": 18,
  "tilesets": [],
- "nextobjectid": 93,
+ "nextobjectid": 91,
  "nextlayerid": 2,
  "properties": [
   {
@@ -968,29 +968,6 @@
     },
     {
      "id": 42,
-     "name": "bar",
-     "type": "equipment",
-     "x": 768,
-     "y": 352,
-     "width": 64,
-     "height": 64,
-     "rotation": 0,
-     "visible": true,
-     "properties": [
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "bar"
-      },
-      {
-       "name": "label",
-       "type": "string",
-       "value": "Proteiinibaari"
-      }
-     ]
-    },
-    {
-     "id": 43,
      "name": "strip",
      "type": "paint",
      "x": 64,
@@ -1008,7 +985,7 @@
      ]
     },
     {
-     "id": 44,
+     "id": 43,
      "name": "mirror",
      "type": "mirror",
      "x": 352,
@@ -1020,7 +997,7 @@
      "properties": []
     },
     {
-     "id": 45,
+     "id": 44,
      "name": "mirror",
      "type": "prop",
      "point": true,
@@ -1037,7 +1014,7 @@
      ]
     },
     {
-     "id": 46,
+     "id": 45,
      "name": "dumbbells-1",
      "type": "station",
      "point": true,
@@ -1064,7 +1041,7 @@
      ]
     },
     {
-     "id": 47,
+     "id": 46,
      "name": "dumbbells-2",
      "type": "station",
      "point": true,
@@ -1091,7 +1068,7 @@
      ]
     },
     {
-     "id": 48,
+     "id": 47,
      "name": "flatbench-1",
      "type": "use",
      "point": true,
@@ -1113,7 +1090,7 @@
      ]
     },
     {
-     "id": 49,
+     "id": 48,
      "name": "flatbench-2",
      "type": "use",
      "point": true,
@@ -1135,7 +1112,7 @@
      ]
     },
     {
-     "id": 50,
+     "id": 49,
      "name": "cable-cross",
      "type": "station",
      "point": true,
@@ -1157,7 +1134,7 @@
      ]
     },
     {
-     "id": 51,
+     "id": 50,
      "name": "rack-1",
      "type": "station",
      "point": true,
@@ -1179,7 +1156,7 @@
      ]
     },
     {
-     "id": 52,
+     "id": 51,
      "name": "rack-2",
      "type": "station",
      "point": true,
@@ -1201,7 +1178,7 @@
      ]
     },
     {
-     "id": 53,
+     "id": 52,
      "name": "rack-3",
      "type": "station",
      "point": true,
@@ -1223,7 +1200,7 @@
      ]
     },
     {
-     "id": 54,
+     "id": 53,
      "name": "cable-high",
      "type": "station",
      "point": true,
@@ -1245,7 +1222,7 @@
      ]
     },
     {
-     "id": 55,
+     "id": 54,
      "name": "pulldown",
      "type": "use",
      "point": true,
@@ -1267,7 +1244,7 @@
      ]
     },
     {
-     "id": 56,
+     "id": 55,
      "name": "shoulderpress",
      "type": "use",
      "point": true,
@@ -1289,7 +1266,7 @@
      ]
     },
     {
-     "id": 57,
+     "id": 56,
      "name": "cable-low",
      "type": "station",
      "point": true,
@@ -1311,7 +1288,7 @@
      ]
     },
     {
-     "id": 58,
+     "id": 57,
      "name": "extension-1",
      "type": "station",
      "point": true,
@@ -1333,7 +1310,7 @@
      ]
     },
     {
-     "id": 59,
+     "id": 58,
      "name": "press-hack",
      "type": "station",
      "point": true,
@@ -1355,7 +1332,7 @@
      ]
     },
     {
-     "id": 60,
+     "id": 59,
      "name": "press-1",
      "type": "station",
      "point": true,
@@ -1377,7 +1354,7 @@
      ]
     },
     {
-     "id": 61,
+     "id": 60,
      "name": "bench-1",
      "type": "station",
      "point": true,
@@ -1399,7 +1376,7 @@
      ]
     },
     {
-     "id": 62,
+     "id": 61,
      "name": "bench-2",
      "type": "station",
      "point": true,
@@ -1421,7 +1398,7 @@
      ]
     },
     {
-     "id": 63,
+     "id": 62,
      "name": "bench-3",
      "type": "station",
      "point": true,
@@ -1443,7 +1420,7 @@
      ]
     },
     {
-     "id": 64,
+     "id": 63,
      "name": "bench-4",
      "type": "station",
      "point": true,
@@ -1465,7 +1442,7 @@
      ]
     },
     {
-     "id": 65,
+     "id": 64,
      "name": "bench-5",
      "type": "station",
      "point": true,
@@ -1487,7 +1464,7 @@
      ]
     },
     {
-     "id": 66,
+     "id": 65,
      "name": "bench-incline",
      "type": "station",
      "point": true,
@@ -1509,7 +1486,7 @@
      ]
     },
     {
-     "id": 67,
+     "id": 66,
      "name": "bike-1",
      "type": "use",
      "point": true,
@@ -1531,7 +1508,7 @@
      ]
     },
     {
-     "id": 68,
+     "id": 67,
      "name": "bike-2",
      "type": "use",
      "point": true,
@@ -1553,7 +1530,7 @@
      ]
     },
     {
-     "id": 69,
+     "id": 68,
      "name": "elliptical-2",
      "type": "use",
      "point": true,
@@ -1575,7 +1552,7 @@
      ]
     },
     {
-     "id": 70,
+     "id": 69,
      "name": "elliptical-1",
      "type": "use",
      "point": true,
@@ -1597,7 +1574,7 @@
      ]
     },
     {
-     "id": 71,
+     "id": 70,
      "name": "treadmill",
      "type": "use",
      "point": true,
@@ -1619,7 +1596,7 @@
      ]
     },
     {
-     "id": 72,
+     "id": 71,
      "name": "rower",
      "type": "use",
      "point": true,
@@ -1641,7 +1618,7 @@
      ]
     },
     {
-     "id": 73,
+     "id": 72,
      "name": "dip",
      "type": "use",
      "point": true,
@@ -1663,7 +1640,7 @@
      ]
     },
     {
-     "id": 74,
+     "id": 73,
      "name": "pullup",
      "type": "use",
      "point": true,
@@ -1685,7 +1662,7 @@
      ]
     },
     {
-     "id": 75,
+     "id": 74,
      "name": "hipthrust",
      "type": "use",
      "point": true,
@@ -1707,7 +1684,7 @@
      ]
     },
     {
-     "id": 76,
+     "id": 75,
      "name": "wallbars",
      "type": "use",
      "point": true,
@@ -1734,7 +1711,7 @@
      ]
     },
     {
-     "id": 77,
+     "id": 76,
      "name": "abcrunch",
      "type": "use",
      "point": true,
@@ -1756,7 +1733,7 @@
      ]
     },
     {
-     "id": 78,
+     "id": 77,
      "name": "abbench",
      "type": "use",
      "point": true,
@@ -1778,7 +1755,7 @@
      ]
     },
     {
-     "id": 79,
+     "id": 78,
      "name": "calf",
      "type": "use",
      "point": true,
@@ -1800,34 +1777,7 @@
      ]
     },
     {
-     "id": 80,
-     "name": "bar",
-     "type": "station",
-     "point": true,
-     "x": 768,
-     "y": 320,
-     "rotation": 0,
-     "visible": true,
-     "properties": [
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "bar"
-      },
-      {
-       "name": "front",
-       "type": "string",
-       "value": "n"
-      },
-      {
-       "name": "through",
-       "type": "bool",
-       "value": true
-      }
-     ]
-    },
-    {
-     "id": 81,
+     "id": 79,
      "name": "platform-1",
      "type": "station",
      "point": true,
@@ -1849,7 +1799,7 @@
      ]
     },
     {
-     "id": 82,
+     "id": 80,
      "name": "platform-2",
      "type": "station",
      "point": true,
@@ -1871,7 +1821,7 @@
      ]
     },
     {
-     "id": 83,
+     "id": 81,
      "name": "platform-3",
      "type": "station",
      "point": true,
@@ -1893,7 +1843,7 @@
      ]
     },
     {
-     "id": 84,
+     "id": 82,
      "name": "zone-1",
      "type": "hazard",
      "x": 64,
@@ -1911,7 +1861,7 @@
      ]
     },
     {
-     "id": 85,
+     "id": 83,
      "name": "zone-2",
      "type": "hazard",
      "x": 64,
@@ -1929,7 +1879,7 @@
      ]
     },
     {
-     "id": 86,
+     "id": 84,
      "name": "zone-3",
      "type": "hazard",
      "x": 64,
@@ -1947,7 +1897,7 @@
      ]
     },
     {
-     "id": 87,
+     "id": 85,
      "name": "backroom",
      "type": "area",
      "x": 0,
@@ -1959,7 +1909,7 @@
      "properties": []
     },
     {
-     "id": 88,
+     "id": 86,
      "name": "lifting",
      "type": "area",
      "x": 0,
@@ -1971,7 +1921,7 @@
      "properties": []
     },
     {
-     "id": 89,
+     "id": 87,
      "name": "weights",
      "type": "area",
      "x": 256,
@@ -1983,7 +1933,7 @@
      "properties": []
     },
     {
-     "id": 90,
+     "id": 88,
      "name": "machines",
      "type": "area",
      "x": 256,
@@ -1995,7 +1945,7 @@
      "properties": []
     },
     {
-     "id": 91,
+     "id": 89,
      "name": "benches",
      "type": "area",
      "x": 256,
@@ -2007,7 +1957,7 @@
      "properties": []
     },
     {
-     "id": 92,
+     "id": 90,
      "name": "cardio",
      "type": "area",
      "x": 736,

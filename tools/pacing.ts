@@ -92,9 +92,8 @@ function leastGroup(x: Ctx) {
   return groups.filter(g => x.volume[g] / total <= min + 0.05)
 }
 const pickOne = <T>(rnd: () => number, a: T[]) => a[Math.floor(rnd() * a.length)]
-function bar(x: Ctx, s: Strategy): Plan | undefined {
-  if (!x.drank && x.state.energy < s.drinkBelow * b.maxEnergy) return { station: 'bar', pct: 0, reps: 0, roar: false, sets: 1 }
-}
+// The protein bar and its shake were removed (owner, 19 Dec): there is no energy top-up to plan for.
+function bar(_x: Ctx, _s: Strategy): Plan | undefined { return undefined }
 const strategies: Strategy[] = [
   {
     name: 'cautious', attentive: 0.9, drinkBelow: 0.6, quitOnDim: 0.6, viewerWait: 0,
@@ -282,10 +281,6 @@ export function simulate(c: Character, strat: Strategy, seed: number, think: Thi
       continue
     }
     if ((mode as Mode) === 'deck' && now >= wakeAt) {
-      if (place === 'bar') {
-        apply({ kind: 'shake', at: now }); r.drank = true; note(now, `shake +${b.shake}`)
-        place = ''; plan = undefined; mode = 'decide'; wakeAt = now + jit(think.pick); continue
-      }
       const p = plan!, e = p.exercise!
       const audienceNow = crowd.viewers(pos, now)
       if (strat.viewerWait && !audienceNow.length && now < viewerDeadline) continue

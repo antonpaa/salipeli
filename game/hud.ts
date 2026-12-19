@@ -93,13 +93,9 @@ export class Panel {
   private available:Exercise[]=[]
   constructor(private c:Character){}
   close(){this.open='';$('#panel').replaceChildren();ui.classList.remove('choosing')}
-  show(name:string,drank:boolean){
+  show(name:string){
     this.open=name;ui.classList.add('choosing')
     const close=ctl('dismiss','close',fi.close)
-    if(kindOf(name)==='bar'){
-      $('#panel').innerHTML=`<div class="panel bar"><div><h3>${fi.stations.bar}</h3>${drank?fi.sold:fi.shakeHint}</div><button class="primary" data-do="shake" ${drank?'disabled':''}>${fi.shake}</button>${close}</div>`
-      return
-    }
     this.available=exercises.filter(e=>e.station===kindOf(name))
     this.select(this.available.find(e=>this.c.L>=e.mobility)??this.available[0])
     const step=(cmd:string,label:string)=>`<div class="step"><button data-do="${cmd}" data-value="-1" aria-label="${label} −">−</button><div><small>${label}</small><b id="${cmd}"></b></div><button data-do="${cmd}" data-value="1" aria-label="${label} +">+</button></div>`
@@ -126,7 +122,7 @@ export class Panel {
     this.memory.set(this.exercise.id,{kg:this.kg,reps:this.reps})
   }
   refresh(r:Result,viewers:number){
-    if(!this.open||kindOf(this.open)==='bar')return
+    if(!this.open)return
     const e=this.exercise, locked=this.c.L<e.mobility
     $('#kg').textContent=number(this.kg)+' kg';$('#reps').textContent=String(this.reps)
     for(const el of ui.querySelectorAll<HTMLButtonElement>('[data-do=exercise]'))el.setAttribute('aria-pressed',String(el.dataset.value===e.id))

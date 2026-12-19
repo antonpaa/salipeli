@@ -59,7 +59,7 @@ it('hit-tests stations by their footprint',()=>{
   expect(at({x:7,y:6})).toBe('rack-1')
   expect(at({x:13,y:6})).toBe('dumbbells-1')
   expect(at({x:0,y:14})).toBe('platform-3')
-  expect(at({x:24,y:10})).toBe('bar')
+  expect(at({x:24,y:11})).toBeUndefined() // the removed protein bar left open floor
   // Furniture height: a tap above a machine still finds it.
   const s=project({x:21,y:12});expect(stationAt({x:s.x,y:s.y-30})?.name).toBe('press-1')
   expect(at({x:15,y:10})).toBeUndefined()
