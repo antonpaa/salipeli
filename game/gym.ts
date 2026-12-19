@@ -6,10 +6,11 @@ import b from '../shared/balance.json'
 import fi from './fi.json'
 import { $, ui } from './view'
 import { music, fx } from './audio'
-import { headsUp, Panel, score, moveTitle } from './hud'
+import { headsUp, Panel, score, moveTitle, placeLabels, markArea } from './hud'
 import { Stage, loadRoom } from './stage'
-import { Crowd, inZone, type Visitor } from './crowd'
-import { distance, move, route, same, tile, object, project, stations, walkable, type Point } from './floor'
+import { Crowd, type Visitor } from './crowd'
+import { Camera } from './camera'
+import { distance, move, route, same, tile, spot, project, unproject, stations, walkable, stationAt, hazardOf, hazardTiles, inHazard, areas, areaCentre, inBox, key, type Point } from './floor'
 
 type Finish=(r:Result,log:Action[],duration:number)=>void
 let game:Phaser.Game|undefined
@@ -33,7 +34,8 @@ export class Workout extends Phaser.Scene {
   private art!:Stage
   private panel:Panel
   private crowd=new Crowd(this.rnd,(v,msg)=>this.art.say(v.id,v.pos,msg))
-  private pos:Point={...object('start')}
+  private pos:Point={...spot('start')}
+  cam!:Camera
   private path:Point[]=[]
   private target=''
   private place=''
@@ -62,9 +64,10 @@ export class Workout extends Phaser.Scene {
   get busy(){return !!(this.active||this.collapsed||this.plate)}
   preload(){loadRoom(this)}
   create(){
-    this.cameras.main.setZoom(1600/960).centerOn(480,270)
     this.art=new Stage(this);headsUp();score(this.state)
     const canvas=this.game.canvas
+    this.cam=new Camera(this,canvas,ui)
+    this.cam.jump(this.body())
     canvas.addEventListener('click',this.tap)
     this.events.once('destroy',()=>canvas.removeEventListener('click',this.tap))
     this.resolve()
@@ -73,13 +76,14 @@ export class Workout extends Phaser.Scene {
   finish(){if(!this.busy&&!this.finished)this.complete(this.state,this.log,this.elapsed)}
   private tap=(e:MouseEvent)=>{
     if(this.paused||this.busy||this.elapsed<this.frozen||this.finished)return
-    const rect=this.game.canvas.getBoundingClientRect()
     if(this.panel.open){this.panel.close();this.place='';return}
-    const hit={x:(e.clientX-rect.left)*960/rect.width,y:(e.clientY-rect.top)*540/rect.height}
-    const s=stations.find(s=>{const p=project(s);return Math.abs(p.x-hit.x)<53&&hit.y>=p.y-76&&hit.y<=p.y+15})
+    const hit=this.cam.toWorld(this.cam.logical(e.clientX,e.clientY))
+    const s=stationAt(hit)
     if(s)this.go(s,s.name)
     else this.go(tile(hit),'')
   }
+  /** Body centre of the player in world units: what the camera keeps in view. */
+  private body(){const p=project(this.pos);return {x:p.x,y:p.y-48}}
   private go(goal:Point,name:string){
     this.panel.close();this.place='';$('#cue').textContent=''
     if(this.path.length&&same(goal,this.path[this.path.length-1])){
@@ -90,8 +94,9 @@ export class Workout extends Phaser.Scene {
     name||=stations.find(s=>same(s,goal))?.name??''
     const v=this.crowd.busy(name)
     if(name&&v){this.art.say(v.id,goal,fi.busy);return}
-    this.target=name;this.path=route(this.pos,goal)
+    this.target=name;this.path=route(this.pos,goal,this.crowd.avoid(this.elapsed))
     this.poseUntil=0
+    if(this.path.length)this.cam.follow()
     if(!this.path.length&&same(this.pos,goal))this.arrive()
   }
   private arrive(){
@@ -106,8 +111,10 @@ export class Workout extends Phaser.Scene {
     this.panel.refresh(this.state,this.count)
   }
   command(cmd:string,v:string){
-    if(this.paused||this.busy||this.elapsed<this.frozen)return
-    if(cmd==='station'){this.go(object(v),v);return}
+    if(this.paused)return
+    if(cmd==='area'){this.cam.panTo(areaCentre(v));return}
+    if(this.busy||this.elapsed<this.frozen)return
+    if(cmd==='station'){this.go(spot(v),v);return}
     if(cmd==='roar'){
       this.apply({kind:'roar',at:this.elapsed})
       if(this.collapsed)return
@@ -143,7 +150,7 @@ export class Workout extends Phaser.Scene {
     const old=this.state
     this.log.push(action);this.state=replay(this.c,this.log,this.elapsed)
     score(this.state);music(true,!!this.state.boost)
-    if(action.kind==='lift'||this.state.score!==old.score)this.art.pop(this.pos,this.state.score-old.score)
+    if(action.kind==='lift'||this.state.score!==old.score)this.art.pop(this.pos,this.state.score-old.score,this.cam.toScreen(project(this.pos)).x>620)
     if(!this.state.energy){
       this.collapsed=this.elapsed+1900;this.path=[];this.panel.close();this.art.shake();this.lockControls()
     }
@@ -175,7 +182,8 @@ export class Workout extends Phaser.Scene {
     this.place='';this.lockControls()
   }
   private drop(){
-    const p=project(this.pos),direction=p.x>480?-1:1
+    // Roll towards the middle of the screen.
+    const p=project(this.pos),direction=this.cam.toScreen(p).x>480?-1:1
     const disc=this.add.container(p.x,p.y-28,[this.add.circle(0,0,13,0x141129),this.add.circle(0,0,10,0xff505c),this.add.circle(0,0,4,0x17142d),this.add.rectangle(0,-7,4,4,0xffdb6a)]).setDepth(592)
     this.plate={start:this.elapsed,origin:p,direction,disc}
   }
@@ -194,13 +202,16 @@ export class Workout extends Phaser.Scene {
     if(phase!==this.lastPhase){
       this.lastPhase=phase
       if(phase==='warning'){
-        fx('warn');this.art.say('warning',object('platform'),fi.warning,'#ffdb65',20,b.warningMs)
+        fx('warn');this.art.say('warning',spot(this.crowd.lane),fi.warning,'#ffdb65',20,b.warningMs,true)
+        // Walk around the lane that just lit up if the current route crosses it.
+        const zone=hazardTiles(this.crowd.lane), goal=this.path.at(-1)
+        if(goal&&this.path.some(p=>zone.has(key(p))))this.path=route(this.pos,goal,zone)
       }
     }
-    if(phase==='active'&&inZone(this.pos)&&!this.busy&&this.elapsed-this.crossed>=b.cooldownMs){
+    if(phase==='active'&&inHazard(this.pos,this.crowd.lane)&&!this.busy&&this.elapsed-this.crossed>=b.cooldownMs){
       this.crossed=this.elapsed;this.frozen=this.elapsed+b.freezeMs
       this.apply({kind:'cross',at:this.elapsed});this.lockControls();this.art.shake();fx('fail')
-      this.art.say('warning',object('platform'),fi.danger,'#ff8e7e',24,b.freezeMs)
+      this.art.say('warning',spot(this.crowd.lane),fi.danger,'#ff8e7e',24,b.freezeMs,true)
     }
   }
   update(_time:number,delta:number){
@@ -224,35 +235,24 @@ export class Workout extends Phaser.Scene {
     this.crowd.update(now,dt,this.target||this.place||here)
     const phase=this.crowd.phase(now)
     this.etiquette(phase)
-    const shift=this.panel.open?Math.max(0,project(this.pos).y-290):0
-    this.cameras.main.centerOn(480,270+shift)
+    this.cam.locked=!!this.panel.open
+    this.cam.update(dt,this.body(),!!this.panel.open)
+    const view=this.cam.view, centre=unproject({x:view.x+view.w/2,y:view.y+view.h/2})
+    markArea(areas.find(a=>inBox(a,centre))?.name??'')
     if(this.panel.open&&this.count!==this.crowd.viewers(this.pos,now).length)this.refresh()
     if(this.comboUntil<now&&$('#combo').textContent)$('#combo').textContent=''
     // Leave the machine hit area fixed, but keep name tags off passing faces.
-    if(!this.panel.open&&!this.active){
-      const actors=[this.pos,...this.crowd.people.map(v=>v.pos)].map(project)
-      const placed:Point[]=[]
-      for(const tag of ui.querySelectorAll<HTMLButtonElement>('.labels button')){
-        const name=tag.dataset.value!,p=project(object(name))
-        tag.classList.toggle('reserved',!!this.crowd.busy(name))
-        const offsets=[[0,0],[38,0],[-38,0],[52,0],[-52,0],[0,34],[82,0],[-82,0],[0,-32],[58,34],[-58,34]]
-        const [dx,dy]=offsets.find(([dx,dy])=>{
-          const x=p.x+dx,y=p.y+dy+16
-          return y<468&&!placed.some(a=>Math.abs(a.x-x)<124&&Math.abs(a.y-y)<32)&&
-            !actors.some(a=>Math.abs(x-a.x)<71&&a.y-y>10&&a.y-y<135)
-        })??offsets[0]
-        placed.push({x:p.x+dx,y:p.y+dy+16})
-        const label=tag.firstElementChild as HTMLElement
-        // Compare our own string: style.transform reads back re-serialised.
-        const t=`translate(${dx}px,${dy}px)`
-        if(label.dataset.at!==t){label.dataset.at=t;label.style.transform=t}
-      }
-    }
-    this.art.clear();this.art.floor(this.path,phase,now)
+    if(!this.panel.open&&!this.active)placeLabels(this.cam,this.pos,[this.pos,...this.crowd.people.map(v=>v.pos)],name=>!!this.crowd.busy(name),this.target)
+    this.art.clear();this.art.floor(this.path,phase,now,phase==='idle'?undefined:hazardOf(this.crowd.lane))
+    this.art.frame(view)
+    // Off-screen actors cost nothing: no body frame, no shadow, no sprite.
+    const seen=(p:Point)=>this.cam.inView(project(p),90,150,50)
     for(const v of this.crowd.people){
+      if(!seen(v.pos)){this.art.hide(v.id);continue}
       const watching=this.active?.audience.includes(v)&&v.state!=='walk'
       this.art.person(v.id,v.pos,watching?'idle':v.pose,frame(now,v.path.length?550:1150),watching?project(v.pos).x>project(this.pos).x:v.left,v.state==='train'?v.station:'',now)
     }
+    if(!seen(this.pos)){this.art.hide(this.c.id);return}
     const energy=this.state.energy,share=energy/b.maxEnergy,fatigue=share>.6?0:share>=.35?1:share>=.15?2:3
     const pose=this.collapsed?'down':this.active?.lift.exercise??(this.frozen?'idle':this.path.length?'walk':this.poseUntil>now?this.pose:'idle')
     const f=this.active?frame(now-this.active.lift.at,b.repMs):frame(now,pose==='walk'?510:1100)

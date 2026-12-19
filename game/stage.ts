@@ -1,19 +1,19 @@
 import Phaser from 'phaser'
 import { body } from './art/athlete'
-import nordic from './art/nordic.webp'
-import emptyBars from './art/empty-bars.webp'
-import { project, object, type Point } from './floor'
-import b from '../shared/balance.json'
+import { project, depth, kindOf, lanes, WORLD, type Point, type Box } from './floor'
+import type { View } from './camera'
+import { debugRoom } from './debugroom'
 
 export const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
-// The static light pass and the same view with resting barbells cleared.
-export function loadRoom(scene:Phaser.Scene){
-  if(!scene.textures.exists('room'))scene.load.image('room',nordic)
-  if(!scene.textures.exists('empty'))scene.load.image('empty',emptyBars)
-}
+// ── Room seam: the room art package replaces this block with game/room.ts ──
+// loadRoom() queues room assets in preload, prefetchRoom() warms the HTTP cache from the roster,
+// buildRoom() adds the room to the scene in world coordinates (1760×1060 logical, see floor.ts).
+// Equipment sprites that must occlude actors use depth(screenY) from floor.ts, like actors do.
+export function loadRoom(_scene:Phaser.Scene){/* The debug room is drawn, nothing to load. */}
 /** Warm the HTTP cache while the player is on the roster. */
-export function prefetchRoom(){for(const src of [nordic,emptyBars])new Image().src=src}
-const patches: Record<string,number[]>={platform:[425,117,120,76],rack:[261,115,115,81],bench:[281,260,114,77]}
+export function prefetchRoom(){}
+function buildRoom(scene:Phaser.Scene){debugRoom(scene)}
+// ── End of room seam ──
 /** Body offset (logical px from the station anchor) and facing on the baked machine.
  * Measured on nordic.webp so seats, pads, rails and pulleys meet hips, feet and hands.
  * The foot ring stays on the anchor; only the body moves onto the machine. */
@@ -30,11 +30,8 @@ export function stance(pose:string,station:string):Stance|undefined{
     case 'crunch':return {dx:8,dy:7,left:true}
   }
 }
-// The resting platform bar, traced on nordic.webp: [x,y,rx,ry] discs swept front to back, then the shaft.
-const restingBar={plates:[[443.6,173.4,8,11.2,455.5,168,8.6,12.2],[510.7,142,8,12,523.6,138.4,9.6,13.2]],shaft:[440,175.6,512,142.7]}
 export class Stage {
   private actors=new Map<string,Phaser.GameObjects.Image>()
-  private equipment=new Map<string,Phaser.GameObjects.Image>()
   private castShadows=new Map<string,Phaser.GameObjects.Image>()
   private frames=new Set<string>()
   // Plain textures: no CanvasTexture getImageData readback or ImageData copy.
@@ -82,55 +79,28 @@ export class Stage {
   }
   private shadows:Phaser.GameObjects.Graphics
   private details:Phaser.GameObjects.Graphics
-  private bubbles=new Map<string,Phaser.GameObjects.Text>()
+  private bubbles=new Map<string,{text:Phaser.GameObjects.Text;pos:Point;pinned:boolean}>()
+  private z=1
   constructor(private scene:Phaser.Scene){
-    scene.add.image(0,0,'room').setOrigin(0).setDisplaySize(960,540)
+    buildRoom(scene)
     this.shadows=scene.add.graphics().setDepth(1)
-    this.details=scene.add.graphics().setDepth(580)
+    this.details=scene.add.graphics().setDepth(380)
     scene.events.once('destroy',()=>{
       for(const key of this.frames)this.release(key)
       for(const id of this.castShadows.keys())scene.textures.remove('shade:'+id)
-      scene.textures.remove('rest:platform')
     })
-    const ratio=scene.textures.get('empty').getSourceImage().width/960
-    for(const [name,crop] of Object.entries(patches)){
-      const [x,y,w,h]=crop.map(n=>Math.round(n*ratio))
-      const patch=scene.add.image(0,0,'empty').setOrigin(0).setDisplaySize(960,540).setCrop(x,y,w,h).setVisible(false)
-      this.equipment.set(name,patch)
-    }
-    this.bar=this.restingBar()
   }
-  // A cut-out of the baked bar, drawn over the player's shins while they stand at the platform.
-  private bar:Phaser.GameObjects.Image
-  private restingBar(){
-    const [x,y,w,h]=patches.platform, s=4
-    if(!this.scene.textures.exists('rest:platform')){
-      const texture=this.scene.textures.createCanvas('rest:platform',w*s,h*s)!, c=texture.context
-      c.scale(s,s);c.translate(-x,-y);c.fillStyle='#000'
-      for(const [x0,y0,rx0,ry0,x1,y1,rx1,ry1] of restingBar.plates)for(let t=0;t<=1;t+=.1){
-        c.beginPath();c.ellipse(x0+(x1-x0)*t,y0+(y1-y0)*t,rx0+(rx1-rx0)*t,ry0+(ry1-ry0)*t,0,0,Math.PI*2);c.fill()
-      }
-      const [a,b,u,v]=restingBar.shaft
-      c.lineWidth=2.6;c.lineCap='round';c.strokeStyle='#000';c.beginPath();c.moveTo(a,b);c.lineTo(u,v);c.stroke()
-      c.globalCompositeOperation='source-in'
-      c.drawImage(this.scene.textures.get('room').getSourceImage() as HTMLImageElement,0,0,960,540)
-      texture.refresh()
-    }
-    return this.scene.add.image(x,y,'rest:platform').setOrigin(0).setScale(1/s).setDepth(556).setVisible(false)
-  }
-  clear(){
-    this.shadows.clear();this.details.clear()
-    for(const patch of this.equipment.values())patch.setVisible(false)
-    this.bar.setVisible(false)
-  }
-  floor(path:Point[],phase:string,now:number){
+  clear(){this.shadows.clear();this.details.clear()}
+  /** Hide an actor that is outside the camera view (no body frame is rendered for it). */
+  hide(id:string){this.actors.get(id)?.setVisible(false);this.castShadows.get(id)?.setVisible(false)}
+  floor(path:Point[],phase:string,now:number,zone?:Box){
     const g=this.shadows
-    if(phase!=='idle'){
-      const {x,y}=object('zone'),warning=phase==='warning'
+    if(phase!=='idle'&&zone){
+      const warning=phase==='warning'
       const col=warning&&(reduced||now%500<250)?0xffcf35:0xff365f
       g.fillStyle(col,.35).lineStyle(2,col,.9)
-      for(let i=0;i<b.zoneWidth;i++)for(let j=0;j<b.zoneHeight;j++){
-        const p=project({x:x+i,y:y+j})
+      for(let i=0;i<zone.w;i++)for(let j=0;j<zone.h;j++){
+        const p=project({x:zone.x+i,y:zone.y+j})
         const points=[{x:p.x-37.46,y:p.y},{x:p.x,y:p.y-17.52},{x:p.x+37.46,y:p.y},{x:p.x,y:p.y+17.52}]
         g.fillPoints(points,true).strokePoints(points,true)
       }
@@ -147,15 +117,12 @@ export class Stage {
     this.texture(key,()=>body(id,pose,frame,fatigue))
     let sprite=this.actors.get(id)
     if(!sprite){sprite=this.scene.add.image(0,0,key).setOrigin(.5,1).setScale(.5);this.actors.set(id,sprite)}
-    // Step up onto the raised platform over the last tile, also for a lifter waiting there.
-    const deck=object('platform'), off=Math.hypot(pos.x-deck.x,pos.y-deck.y)
+    sprite.setVisible(true);this.castShadows.get(id)?.setVisible(true)
+    // Step up onto the raised platform over the last tile, also for a lifter waiting at a lane.
+    const off=Math.min(...lanes.map(l=>Math.hypot(pos.x-l.x,pos.y-l.y)))
     if(off<1)p.y-=17*(1-off)
-    const lifting=['bench','squat','snatch','jerk','deadlift'].includes(pose)
-    if(lifting)this.equipment.get(station)?.setVisible(true)
-    // Standing at the bar puts it in front of the shins, not under the feet.
-    if(off<.3&&!lifting&&pose!=='walk'&&pose!=='down')this.bar.setVisible(true).setDepth((player?555:project(pos).y)+.5)
     const g=this.shadows, d=this.details
-    const s=stance(pose,station)
+    const s=stance(pose,kindOf(station))
     const at={x:p.x+(s?.dx??0),y:p.y+(s?.dy??0)}
     if(s?.left!==undefined)left=s.left
     // Feet sit a few pixels above the texture edge to leave room for motion.
@@ -184,22 +151,37 @@ export class Stage {
       }
     }
     const jitter=!reduced&&fatigue===3?Math.round(Math.sin(now/31)*1.7):0
-    sprite.setTexture(key).setPosition(Math.round(at.x)+jitter,Math.round(at.y)+baseline).setFlipX(left).setDepth(player?555:project(pos).y)
+    // The player wins ties so a visitor on the same row never hides them.
+    sprite.setTexture(key).setPosition(Math.round(at.x)+jitter,Math.round(at.y)+baseline).setFlipX(left).setDepth(depth(project(pos).y)+(player?.05:0))
   }
-  say(id:string,pos:Point,msg:string,color='#fff6d9',size=20,hold=1450){
-    this.bubbles.get(id)?.destroy()
-    const p=project(pos)
-    const text=this.scene.add.text(0,0,msg,{fontFamily:'Barlow Condensed',resolution:2,fontStyle:'bold',fontSize:`${size}px`,backgroundColor:'#153b34',color,padding:{x:10,y:5}}).setDepth(620).setOrigin(.5,1)
-    text.setPosition(Phaser.Math.Clamp(p.x,text.width/2+6,954-text.width/2),Math.max(104,p.y-95))
-    this.bubbles.set(id,text)
-    this.scene.time.delayedCall(hold,()=>{if(this.bubbles.get(id)===text){text.destroy();this.bubbles.delete(id)}})
+  /** Per frame: bubbles follow their speaker; pinned ones (lane warnings) stay inside the view. */
+  frame(view:View){
+    this.z=view.z
+    for(const {text,pos,pinned} of this.bubbles.values()){
+      const p=project(pos), s=1/view.z, w=text.width*s/2
+      let x=p.x,y=p.y-95
+      if(pinned||(x>view.x&&x<view.x+view.w&&p.y>view.y&&p.y<view.y+view.h+40)){
+        x=Phaser.Math.Clamp(x,view.x+w+6*s,view.x+view.w-w-6*s)
+        y=Phaser.Math.Clamp(y,view.y+104*s,view.y+view.h-90*s)
+      }
+      text.setScale(s).setPosition(x,y)
+    }
   }
-  pop(pos:Point,delta:number){
-    const p=project(pos), x=p.x+(p.x>620?-74:74)
-    const t=this.scene.add.text(x,p.y-38,(delta>=0?'+':'')+delta,{fontFamily:'Barlow Condensed',resolution:2,fontStyle:'bold',fontSize:'34px',color:delta>=0?'#85ffee':'#ff6786',stroke:'#153b34',strokeThickness:7}).setOrigin(.5).setDepth(610)
+  say(id:string,pos:Point,msg:string,color='#fff6d9',size=20,hold=1450,pinned=false){
+    this.bubbles.get(id)?.text.destroy()
+    const text=this.scene.add.text(0,0,msg,{fontFamily:'Barlow Condensed',resolution:2,fontStyle:'bold',fontSize:`${size}px`,backgroundColor:'#153b34',color,padding:{x:10,y:5}}).setDepth(420).setOrigin(.5,1)
+    const bubble={text,pos,pinned}
+    this.bubbles.set(id,bubble)
+    text.setScale(1/this.z).setPosition(project(pos).x,Math.min(WORLD.height,project(pos).y-95))
+    this.scene.time.delayedCall(hold,()=>{if(this.bubbles.get(id)===bubble){text.destroy();this.bubbles.delete(id)}})
+  }
+  /** Score pop beside the player; `right` = the player is on the right of the screen. */
+  pop(pos:Point,delta:number,right=false){
+    const p=project(pos), x=p.x+(right?-74:74)
+    const t=this.scene.add.text(x,p.y-38,(delta>=0?'+':'')+delta,{fontFamily:'Barlow Condensed',resolution:2,fontStyle:'bold',fontSize:'34px',color:delta>=0?'#85ffee':'#ff6786',stroke:'#153b34',strokeThickness:7}).setOrigin(.5).setDepth(410)
     this.scene.tweens.add({targets:t,y:t.y-(reduced?0:44),alpha:0,delay:480,duration:950,onComplete:()=>t.destroy()})
     if(delta>0&&!reduced)for(let i=0;i<14;i++){
-      const star=this.scene.add.rectangle(p.x,p.y-36,5,8,i%2?0xffdb48:0x8affef).setDepth(600)
+      const star=this.scene.add.rectangle(p.x,p.y-36,5,8,i%2?0xffdb48:0x8affef).setDepth(400)
       this.scene.tweens.add({targets:star,x:p.x+Math.cos(i*2.4)*82,y:p.y-54+Math.sin(i*2.4)*65,angle:235,alpha:0,duration:650,onComplete:()=>star.destroy()})
     }
   }

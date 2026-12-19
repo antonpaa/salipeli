@@ -12,8 +12,8 @@ import { writeFileSync } from 'node:fs'
 import b from '../shared/balance.json'
 import { exercises, maxKg, mulberry32, replay, risk, scoreLimit } from '../shared/scoring'
 import { characters, groups, type Action, type Character, type Exercise, type Group, type Lift, type Result } from '../shared/types'
-import { Crowd, inZone, type Visitor } from '../game/crowd'
-import { distance, move, object, project, route, type Point } from '../game/floor'
+import { Crowd, type Visitor } from '../game/crowd'
+import { distance, move, object, project, route, inHazard, type Point } from '../game/floor'
 
 // ---------------------------------------------------------------- arguments
 const argv = process.argv.slice(2).filter(a => a !== '--')
@@ -244,7 +244,7 @@ export function simulate(c: Character, strat: Strategy, seed: number, think: Thi
     if (path.length && !frozen) {
       const phase = crowd.phase(now)
       const probe = { ...pos }; move(probe, [...path], dt * 0.0044)
-      if (phase !== 'idle' && eventAttentive && !inZone(pos) && inZone(probe)) r.haltMs += dt
+      if (phase !== 'idle' && eventAttentive && !inHazard(pos, crowd.lane) && inHazard(probe, crowd.lane)) r.haltMs += dt
       else { move(pos, path, dt * 0.0044); r.walkMs += dt; if (!path.length) arrive() }
     } else if (frozen) r.frozenMs += dt
     crowd.update(now, dt, target || place)
@@ -253,7 +253,7 @@ export function simulate(c: Character, strat: Strategy, seed: number, think: Thi
       if (phase === 'warning') { liftEvent++; eventAttentive = me() < strat.attentive }
       lastPhase = phase
     }
-    if (phase === 'active' && inZone(pos) && !busy() && now - crossed >= b.cooldownMs) {
+    if (phase === 'active' && inHazard(pos, crowd.lane) && !busy() && now - crossed >= b.cooldownMs) {
       crossed = now; frozen = now + b.freezeMs; apply({ kind: 'cross', at: now }); r.crossings++
       note(now, `crossed the platform zone -100 (score ${state.score})`)
     }
