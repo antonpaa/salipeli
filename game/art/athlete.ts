@@ -1,6 +1,6 @@
 import { paintFace } from './faces'
 import { illustrate } from './athletes/figure'
-import { poseRig } from './sprites/pose'
+import { poseRig, isIdlePose, standRise, drinkAngle } from './sprites/pose'
 import type { Point } from './sprites/pixels'
 
 type Paint = string | CanvasGradient
@@ -43,11 +43,12 @@ export function drawAthlete(c:CanvasRenderingContext2D,id:string,pose:string,fra
   const skin: Cloth = fatigue < 2 ? base : base===brown ? ['#ec9b79','#ba5c4b','#893538'] : ['#ffd1b0','#e89073','#ae4a41']
   const f = frame & 3, bob = [0,-1,0,1][f]
   const rig = poseRig(id,pose,frame,fatigue,bulk)
+  const idle = isIdlePose(pose)
   const down = pose==='down', bench = pose==='bench', flex = pose==='flex', walking = pose==='walk'
   if(down)c.translate(0,-3)
   const convert = ([x,y]: Point):Point => [x*2.1,106.5-(35-y)*2.85]
   const standing = !['bench','phone','down','press','extension','row','crunch'].includes(pose)
-  const rise = standing ? (id==='jonna'||id==='kalle' ? 4 : 3) : 0
+  const rise = standing ? standRise(id) : 0
   const chest = plus(convert(rig.chest),0,down ? 8 : -2-rise)
   const hip = plus(convert(rig.hip),0,down ? 7 : -1-rise)
   const face = plus(convert(rig.face),0,down ? 9 : bench ? 5 : 8-rise)
@@ -57,6 +58,8 @@ export function drawAthlete(c:CanvasRenderingContext2D,id:string,pose:string,fra
   for(const [,heel] of legs)heel[1]=Math.min(100.7,heel[1])
   // Overhead extension is limited by the upper margin rather than the legs' scale.
   for (const [a,b] of arms) {
+    // Idle rigs solve their own arm lengths and reach above the head on purpose.
+    if(idle){b[1]-=rise;a[1]-=rise;continue}
     if(b[1]<23){b[1]=Math.max(14,20+(b[1]-8)*.55);a[1]=(chest[1]+b[1])*.5}
     if (pose==='idle'||walking||flex){b[1]-=rise; a[1]-=rise}
   }
@@ -133,15 +136,41 @@ export function drawAthlete(c:CanvasRenderingContext2D,id:string,pose:string,fra
     oval(...end,5,5,ink);oval(...end,3.5,3.5,coal[0]);oval(...end,1.2,1.2,white)
     oval(...p,2.6,2.6,ginger[1])
   }
+  function line(x:number,y:number,u:number,v:number,color:string,w:number){stroke([x,y],[u,v],w,color)}
+  function towel(){
+    // Folded gym towel under the near palm; it skids with the hand.
+    const [elbow,palm]=arms[0]
+    at(plus(palm,2.5,2.6),[-.06,.05,.08,-.03][f],()=>{
+      box(-8.5,-2.6,17,5.4,ink,1.8);box(-7.8,-2,15.6,4.2,grad(-7,0,7,0,['#fffaf0','#e9e2d6','#c9c2b8']),1.3)
+      box(-7.8,-.2,15.6,1.2,mint[1],.3);line(4.5,-1.8,7,2,'#bdb4a8',.6)
+    })
+    void elbow
+  }
+  function watchFace(){
+    const [elbow,palm]=arms[0], p=mix(elbow,palm,.8), glow=[0,1,1,1][f]
+    at(p,Math.atan2(palm[1]-elbow[1],palm[0]-elbow[0]),()=>{
+      box(-2.4,-2.6,4.8,5.2,ink,1.3);box(-1.7,-1.9,3.4,3.8,glow?'#7ff0e4':'#2d4a50',.7)
+      if(glow)box(-1,-.9,2,.8,white,.3)
+    })
+  }
   function offHand(){
     const palm=arms[1][1]
+    if(pose==='wipe')towel()
+    if(pose==='watch')watchFace()
     if(pose==='shake'||(id==='pena'&&(pose==='idle'||walking))){
       at(palm,pose==='shake'?[0,-.5,-1.76,-.6][f]:.12,()=>{
         box(-4,-9,8,15,tone(mint,4),2);box(-4.5,-11,9,3.2,white);box(-3,-13,3,2.2,ginger[1])
         box(0,-6,3,2,white)
       })
     }
-    if(pose==='phone')at(palm,-.15,()=>{
+    if(pose==='drink')at(palm,drinkAngle(frame),()=>{
+      // Sports bottle: clear blue body, white label, push cap towards the mouth.
+      box(-3.2,-8,6.4,13,grad(-3,0,3,0,['#bfe8f6','#6fb9de','#3c7fae']),2.2)
+      box(-3.2,-3.5,6.4,4,white,.6);box(-1.8,-2.6,3.6,1.2,azure[1],.4)
+      box(-2.3,-10.6,4.6,3,ink,1);box(-1,-12.6,2,2.4,'#e7e4da',.8)
+      line(-2.1,-6.8,-2.1,3.6,'#ffffffb0',.8)
+    })
+    if(pose==='phone'||pose==='scroll')at(palm,-.15,()=>{
       box(-8,-12,8,14,ink,1.6);box(-7,-11,6,11,'#a3efec',.8)
       box(-6,-10+f,3,2,pine[1]);box(-5,-6+f,3,2,'#fff')
     })
@@ -157,10 +186,10 @@ export function drawAthlete(c:CanvasRenderingContext2D,id:string,pose:string,fra
     stroke(collar,shoulder(i),width+.8,ink)
     stroke(collar,shoulder(i),width,skin[1])
   }
-  const farHand=arm(1)
+  const farHand=arm(1,['scroll','stretch-arm','drink'].includes(pose))
   if(walking)offHand()
   // A flex opens the chest square to camera, with both deltoids behind the straps.
-  const open=flex||pose==='idle'||pose==='roar'
+  const open=flex||pose==='idle'||pose==='roar'||['stretch-reach','stretch-side','pose-double','pose-lat'].includes(pose)
   const nearHand=open?arm(0):undefined
   torso()
   if(!open)arm(0)

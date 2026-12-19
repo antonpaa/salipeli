@@ -19,9 +19,15 @@ const plain=s=>s.replace(/[\u2212]/g,'-').replace(/[\s\u00a0\u202f]/g,'')
 
 const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome'})
 const BASE=process.env.BASE_URL||'http://localhost:4175/'
+// The map and the world projection (floor.ts: OX 760, OY 170) for finding things on screen.
+const map=(await import('../game/gym-240.json',{with:{type:'json'}})).default
+const spot=name=>{const o=map.layers[0].objects.find(o=>o.point&&o.name===name&&o.type!=='prop')??map.layers[0].objects.find(o=>o.point&&o.name===name);return {x:o.x/32,y:o.y/32}}
+const world=p=>({x:760+(p.x-p.y)*37.46261,y:170+(p.x+p.y)*17.52461})
+const zone=lane=>{const o=map.layers[0].objects.find(o=>o.type==='hazard'&&o.properties.some(p=>p.value===lane));return {x:o.x/32,y:o.y/32,w:o.width/32,h:o.height/32}}
+const inside=(z,p)=>p.x>=z.x&&p.x<z.x+z.w&&p.y>=z.y&&p.y<z.y+z.h
 
-async function open(){
-  const page=await browser.newPage({viewport:{width:960,height:540},hasTouch:true})
+async function open(viewport={width:960,height:540}){
+  const page=await browser.newPage({viewport,hasTouch:true})
   page.setDefaultTimeout(9000)
   const errors=[]
   page.on('pageerror',e=>errors.push(e))
@@ -51,45 +57,69 @@ async function open(){
   t.g=(fn,arg)=>page.evaluate(`(${fn})(window.__gym,${JSON.stringify(arg)})`)
   t.until=async(fn,max=30000,arg)=>{
     for(let waited=0;waited<=max;waited+=50){if(await t.g(fn,arg))return waited;await page.clock.runFor(50)}
-    throw Error(`Timed out: ${fn}`)
+    const c=await t.g(g=>({elapsed:g.elapsed,phase:g.crowd.phase(g.elapsed),lane:g.crowd.lane,lifter:g.crowd.lifting&&{id:g.crowd.lifting.id,state:g.crowd.lifting.state,until:g.crowd.lifting.until,path:g.crowd.lifting.path.length,pos:g.crowd.lifting.pos}}))
+    throw Error(`Timed out: ${fn} ${JSON.stringify(c)}`)
   }
-  t.S=()=>t.g(g=>({elapsed:g.elapsed,state:g.state,log:g.log,path:g.path.length,target:g.target,place:g.place,frozen:g.frozen,collapsed:g.collapsed,active:!!g.active,plate:!!g.plate,pos:{x:g.pos.x,y:g.pos.y},panel:g.panel.open,finished:g.finished}))
+  t.S=()=>t.g(g=>({elapsed:g.elapsed,state:g.state,log:g.log,path:g.path.length,tiles:g.path.map(p=>({...p})),target:g.target,place:g.place,frozen:g.frozen,collapsed:g.collapsed,active:!!g.active,plate:!!g.plate,pos:{x:g.pos.x,y:g.pos.y},panel:g.panel.open,finished:g.finished,cam:{cx:g.cam.cx,cy:g.cam.cy,z:g.cam.z,free:g.cam.free}}))
   t.tap=sel=>page.locator(sel).tap()
   t.start=async(id,nick='Testi')=>{
     await page.locator(`.fighter.${id}`).tap()
     await page.locator('input').fill(nick)
     await page.locator('button[type=submit]').tap()
-    for(let i=0;i<100&&!await page.locator('.labels [data-value=rack]').count();i++)await page.clock.runFor(50)
-    await page.locator('.labels [data-value=rack]').waitFor()
+    for(let i=0;i<100&&!await page.locator('.labels button:not(.off)').count();i++)await page.clock.runFor(50)
+    await page.locator('.labels button:not(.off)').first().waitFor()
     await t.g(g=>{
       window.__said=[];window.__pops=[];window.__done=[];window.__fatigue=[]
       const say=g.art.say.bind(g.art),pop=g.art.pop.bind(g.art),person=g.art.person.bind(g.art),complete=g.complete
       g.art.say=(id,pos,msg,...r)=>{window.__said.push({id,msg,at:g.elapsed});return say(id,pos,msg,...r)}
-      g.art.pop=(pos,d)=>{window.__pops.push({d,at:g.elapsed});return pop(pos,d)}
+      g.art.pop=(pos,d,...r)=>{window.__pops.push({d,at:g.elapsed});return pop(pos,d,...r)}
       g.art.person=(id,pos,pose,f,l,st,now,fatigue,...r)=>{if(id===g.c.id)window.__fatigue.push(fatigue);return person(id,pos,pose,f,l,st,now,fatigue,...r)}
       g.complete=(r,log,d)=>{window.__done.push({r,log:[...log],d});return complete(r,log,d)}
     })
   }
-  // Freeze every visitor away from the action; optionally keep some at given tiles as viewers.
+  // Freeze every visitor away from the action (back room); optionally keep some at given tiles as viewers.
   t.quiet=(viewers=[])=>t.g((g,viewers)=>{
     g.crowd.due=1e12;g.crowd.nextTalk=1e12
-    const far=[{x:0,y:12},{x:1,y:12},{x:12,y:0},{x:12,y:1},{x:12,y:12}]
+    const far=[{x:3,y:1},{x:5,y:2},{x:6,y:4},{x:4,y:3},{x:7,y:2}]
     g.crowd.people.forEach((v,i)=>{
       const spot=viewers[i]
       Object.assign(v,{path:[],state:'rest',until:1e12,station:'',pose:'idle',attention:spot?0:1e12,pos:{...(spot??far[i])}})
     })
   },viewers)
   t.outcome=ok=>t.g((g,ok)=>{g.rnd=()=>ok?0.99999:0},ok)
+  // Start an NPC platform lift now, on the given lane (the lane is otherwise random); no other lifts follow.
+  t.lane=async lane=>{
+    await t.g(g=>{g.crowd.due=g.elapsed})
+    await t.until(g=>g.crowd.lifting,3000)
+    await t.g((g,lane)=>{const c=g.crowd;c.lane=lane;c.send(c.lifting,g.elapsed,lane);c.due=1e12},lane)
+  }
+  // Logical 960×540 position of a tile, and the client position of a logical point.
+  t.logical=p=>t.g((g,w)=>g.cam.toScreen(w),world(p))
+  t.client=async l=>{const r=await page.locator('#world canvas').boundingBox();return {x:r.x+l.x*r.width/960,y:r.y+l.y*r.height/540}}
+  t.screen=async p=>t.client(await t.logical(p))
+  // Pan the camera to a tile the way an area chip does, and let it settle.
+  t.look=async p=>{await t.g((g,w)=>g.cam.panTo(w),world(p));await t.adv(1500)}
+  const comfy=l=>l.x>70&&l.x<890&&l.y>140&&l.y<430
+  t.floor=async p=>{
+    if(!comfy(await t.logical(p)))await t.look(p)
+    const s=await t.screen(p)
+    const hit=await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.tagName,s)
+    assert.equal(hit,'CANVAS',`floor tile ${p.x},${p.y} is covered by ${hit}`)
+    await page.mouse.click(s.x,s.y)
+  }
+  // Tap a station: its label when shown, else pan there; a hidden label falls back to the machine itself.
+  t.walkTo=async name=>{
+    const sel=`.labels [data-value="${name}"]`
+    if(!await page.locator(sel).isVisible()){await t.look(spot(name));await t.adv(100)}
+    if(await page.locator(sel).isVisible()){await t.tap(sel);return}
+    const s=await t.client(await t.g((g,w)=>g.cam.toScreen({x:w.x,y:w.y-14}),world(spot(name))))
+    await page.mouse.click(s.x,s.y)
+  }
   t.station=async name=>{
-    await t.tap(`.labels [data-value=${name}]`)
+    await t.walkTo(name)
     await t.until(g=>g.panel.open,20000)
+    assert.equal(await t.g(g=>g.panel.open),name)
   }
-  t.screen=async p=>{
-    const r=await page.locator('#world canvas').boundingBox()
-    const s={x:480+(p.x-p.y)*37.46261,y:86.86368+(p.x+p.y)*17.52461}
-    return {x:r.x+s.x*r.width/960,y:r.y+s.y*r.height/540}
-  }
-  t.floor=async p=>{const s=await t.screen(p);await page.mouse.click(s.x,s.y)}
   t.set=async({move,preset,reps,kg})=>{
     if(move)await t.tap(`[data-do=exercise][data-value=${move}]`)
     if(preset)await t.tap(`[data-do=preset][data-value="${preset}"]`)
@@ -114,7 +144,7 @@ async function open(){
     return {rows,heading:await page.locator('h1.finish').innerText()}
   }
   // Proof screenshots only when asked (SHOTS=1); never touches the signed-off captures.
-  t.shot=async name=>{if(process.env.SHOTS)await page.screenshot({path:`captures/b-${name}.png`})}
+  t.shot=async name=>{if(process.env.SHOTS)await page.screenshot({path:`${process.env.CAPTURE_DIR||'captures'}/b-${name}.png`})}
   t.close=async()=>{if(errors.length)throw errors[0];await page.close()}
   return t
 }
@@ -140,48 +170,50 @@ async function checkBreakdown(t,id){
   return {expected,log}
 }
 
+const lane2=zone('platform-2')
 const flows={
   async busyAndRoutes(){
     const t=await open();await t.start('jonna')
-    // The phone visitor starts on the bench: denied, with a reserved label and the busy line.
-    assert.equal(await t.page.locator('.labels [data-value=bench]').getAttribute('class'),'reserved')
-    await t.tap('.labels [data-value=bench]')
+    // The phone visitor starts on the bench by the door: denied, with a reserved label and the busy line.
+    assert.equal(await t.page.locator('.labels [data-value=bench-5]').getAttribute('class'),'reserved')
+    await t.tap('.labels [data-value=bench-5]')
     let s=await t.S()
     assert.equal(s.path,0);assert.equal(s.target,'')
     let ev=await t.events()
     assert.deepEqual(ev.said.map(e=>[e.id,e.msg]),[['phone','Hetki vielä!']])
     await t.quiet()
     // Change route mid-walk.
-    await t.tap('.labels [data-value=rack]');await t.adv(300)
-    assert.equal((await t.S()).target,'rack')
-    await t.tap('.labels [data-value=extension]');await t.adv(200)
-    assert.equal((await t.S()).target,'extension')
+    await t.walkTo('press-1');await t.adv(300)
+    assert.equal((await t.S()).target,'press-1')
+    await t.walkTo('dumbbells-2');await t.adv(200)
+    assert.equal((await t.S()).target,'dumbbells-2')
     await t.until(g=>g.panel.open)
-    s=await t.S();assert.equal(s.place,'extension');assert.deepEqual(s.pos,{x:10,y:6})
+    s=await t.S();assert.equal(s.place,'dumbbells-2');assert.deepEqual(s.pos,spot('dumbbells-2'))
     // Tap the floor: the open deck closes first, the next tap walks.
-    await t.floor({x:7,y:4});s=await t.S();assert.equal(s.panel,'');assert.equal(s.path,0)
-    await t.tap('.labels [data-value=press]');await t.adv(400)
+    await t.floor({x:17,y:9});s=await t.S();assert.equal(s.panel,'');assert.equal(s.path,0)
+    await t.walkTo('bar');await t.adv(400)
     s=await t.S();assert(s.path>0)
     // Tap the same target again: stop on the spot, no deck, a single stop line.
-    await t.tap('.labels [data-value=press]')
+    await t.walkTo('bar')
     s=await t.S();assert.equal(s.path,0);assert.equal(s.target,'')
     const stopAt=s.pos;await t.adv(1500)
     s=await t.S();assert.deepEqual(s.pos,stopAt);assert.equal(s.panel,'')
     ev=await t.events();assert.equal(ev.said.filter(e=>e.msg==='Seis!').length,1)
     // A floor target works too, and the same tile stops.
-    await t.floor({x:8,y:10});await t.adv(100);assert((await t.S()).path>0)
-    await t.floor({x:8,y:10});assert.equal((await t.S()).path,0)
+    await t.floor({x:26,y:9});await t.adv(100);assert((await t.S()).path>0)
+    await t.floor({x:26,y:9});assert.equal((await t.S()).path,0)
     assert.equal((await t.S()).log.length,0)
     await t.close()
   },
 
   async lockedMoves(){
     const t=await open()
+    const at={rack:'rack-1',bench:'bench-5',platform:'platform-2',press:'press-1',dumbbells:'dumbbells-2',cable:'cable-cross',extension:'extension-1'}
     for(const c of chars){
       if(c!==chars[0]){await t.tap('[data-do=pause]');await t.tap('[data-do=finish]');await t.tap('[data-do=again]')}
       await t.start(c.id);await t.quiet()
-      for(const station of ['rack','bench','platform','press','dumbbells','cable','extension']){
-        await t.station(station)
+      for(const [station,name] of Object.entries(at)){
+        await t.station(name)
         const moves=exercises.filter(e=>e.station===station)
         const open=moves.filter(e=>c.L>=e.mobility)
         for(const e of moves){
@@ -206,7 +238,7 @@ const flows={
     const max=e=>Math.floor(b.maxLoad*maxKg(c,e)/b.kgStep)*b.kgStep
     const preset=(e,n)=>{const s=maxKg(c,e)*n/100/b.kgStep;return Math.min(max(e),Math.max(1,n>=90?Math.ceil(s):Math.floor(s))*b.kgStep)}
     const kg=()=>t.g(g=>g.panel.kg), reps=async()=>Number(await t.page.locator('#reps').innerText())
-    await t.station('dumbbells')
+    await t.station('dumbbells-2')
     assert.equal(await kg(),preset(curl,75));assert.equal(await reps(),8)
     assert.equal(await t.page.locator('[data-do=preset][data-value="75"]').getAttribute('aria-pressed'),'true')
     for(const n of [50,90,100,75]){await t.set({preset:n});assert.equal(await kg(),preset(curl,n),`preset ${n}`)}
@@ -223,9 +255,9 @@ const flows={
     await t.set({kg:preset(raise,75)+b.kgStep,reps:5})
     await t.set({move:'curl'})
     assert.equal(await kg(),preset(curl,90));assert.equal(await reps(),11)
-    // Memory survives closing the deck and walking away.
-    await t.tap('[data-do=dismiss]');await t.station('extension');await t.tap('[data-do=dismiss]')
-    await t.station('dumbbells')
+    // Memory survives closing the deck, walking away, and the other rack of the same kind.
+    await t.tap('[data-do=dismiss]');await t.station('extension-1');await t.tap('[data-do=dismiss]')
+    await t.station('dumbbells-1')
     assert.equal(await kg(),preset(curl,90));assert.equal(await reps(),11)
     await t.set({move:'raise'});assert.equal(await kg(),preset(raise,75)+b.kgStep);assert.equal(await reps(),5)
     await t.outcome(true);await t.lift({move:'curl'})
@@ -237,10 +269,11 @@ const flows={
   async crossing(){
     const t=await open();await t.start('jonna')
     // A failed set first, so the final total is negative.
-    await t.outcome(false);await t.station('extension');await t.lift({preset:50,reps:2})
+    await t.outcome(false);await t.station('extension-1');await t.lift({preset:50,reps:2})
     await t.until(g=>!g.plate)
-    await t.floor({x:5,y:5})
+    await t.floor({x:3,y:11})
     await t.until(g=>!g.path.length)
+    await t.lane('platform-2')
     await t.until(g=>g.crowd.phase(g.elapsed)==='warning',40000)
     const before=(await t.S()).state.score
     // Warning: no fine for standing in the zone.
@@ -255,7 +288,7 @@ const flows={
     await t.adv(200);await t.shot('crossing-fine')
     // Frozen: taps on floor and labels are ignored, roar disabled.
     assert(await t.page.locator('#roar').isDisabled())
-    await t.floor({x:8,y:10});await t.tap('.labels [data-value=cable]')
+    await t.floor({x:5,y:10});await t.page.locator('.labels button:not(.off)').first().tap()
     await t.adv(1500);s=await t.S()
     assert.equal(s.path,0);assert.deepEqual(s.pos,pos)
     await t.until((g,first)=>g.elapsed>=first+2000,1000,first)
@@ -265,14 +298,15 @@ const flows={
     s=await t.S();crosses=s.log.filter(a=>a.kind==='cross')
     assert(crosses[1].at-first>=b.cooldownMs&&crosses[1].at-first<b.cooldownMs+60,'cooldown 3 s')
     await t.until(g=>!g.frozen,2500)
-    await t.floor({x:6,y:9})
+    await t.floor({x:5,y:9})
     await t.until(g=>g.crowd.phase(g.elapsed)==='idle',8000)
     s=await t.S();assert.equal(s.log.filter(a=>a.kind==='cross').length,2)
     // Next lift: enter during the warning and leave before it starts. No fine.
     await t.until(g=>!g.path.length)
-    await t.floor({x:5,y:5});await t.until(g=>!g.path.length)
+    await t.floor({x:3,y:11});await t.until(g=>!g.path.length)
+    await t.lane('platform-2')
     await t.until(g=>g.crowd.phase(g.elapsed)==='warning',60000)
-    await t.floor({x:6,y:9})
+    await t.floor({x:5,y:10})
     await t.until(g=>g.crowd.phase(g.elapsed)==='idle',10000)
     s=await t.S();assert.equal(s.log.filter(a=>a.kind==='cross').length,2,'no fine for the warning')
     const ev=await t.events()
@@ -289,9 +323,9 @@ const flows={
 
   async audience(){
     const t=await open();await t.start('tuula')
-    const near=[{x:3,y:7},{x:4,y:6},{x:3,y:8},{x:4,y:7},{x:4,y:8}]
+    const near=[{x:5,y:8},{x:4,y:8},{x:5,y:9},{x:4,y:9},{x:4,y:10}]
     await t.quiet(near.slice(0,4))
-    await t.outcome(true);await t.station('rack')
+    await t.outcome(true);await t.station('rack-1')
     await t.set({preset:90,reps:3})
     assert.match(await t.page.locator('#watchers').innerText(),/Katsojat 3 \+150/)
     await t.lift({})
@@ -301,16 +335,16 @@ const flows={
     let ev=await t.events()
     assert.equal(ev.said.filter(e=>['VAU!','Mikä peto!','Huhhuh!'].includes(e.msg)).length,3)
     // Attention delay: the three who watched do not count for 16 s; the fourth was not counted.
-    await t.station('rack')
+    await t.station('rack-1')
     assert.match(await t.page.locator('#watchers').innerText(),/Katsojat 1 \+50/)
     await t.lift({preset:90,reps:3})
     s=await t.S();assert.equal(s.log.at(-1).viewers,1);assert.equal(s.state.show,200)
     // Below 90 %: viewers watch but nothing is at stake.
-    await t.adv(16500);await t.station('rack')
+    await t.adv(16500);await t.station('rack-1')
     await t.lift({preset:75,reps:3})
     s=await t.S();assert.equal(s.log.at(-1).viewers,0);assert.equal(s.state.show,200)
     // Failure in front of the crowd: embarrassment.
-    await t.station('rack');await t.outcome(false)
+    await t.station('rack-1');await t.outcome(false)
     await t.lift({preset:100,reps:2})
     s=await t.S();assert.equal(s.log.at(-1).viewers,3);assert.equal(s.state.show,200-75)
     ev=await t.events()
@@ -323,27 +357,31 @@ const flows={
 
   async plate(){
     const t=await open();await t.start('jonna');await t.quiet()
-    await t.station('extension');await t.outcome(false)
+    await t.station('extension-1');await t.outcome(false)
     // Miss: nobody near the rolling plate.
     await t.lift({preset:50,reps:2})
     let s=await t.S();assert(s.plate,'failed set drops a plate');assert(await t.page.locator('#roar').isDisabled())
     await t.until(g=>!g.plate,2000)
     s=await t.S();assert.deepEqual(s.log.map(a=>a.kind),['lift'])
     assert(!await t.page.locator('#roar').isDisabled())
-    // Hit: a visitor stands on the path at t=0.4.
+    // Hit: a visitor stands where the disc will be at t=0.4, whichever way it rolls.
     await t.g(g=>{
-      const o={x:480+(g.pos.x-g.pos.y)*37.46261,y:86.86368+(g.pos.x+g.pos.y)*17.52461},dir=o.x>480?-1:1,tt=.4
-      const dx=o.x+tt*215*dir,dy=o.y+tt*44-12-Math.abs(Math.cos(tt*9))*16*(1-tt)+14
-      const d=(dx-480)/37.46261,sum=(dy-86.86368)/17.52461
-      g.crowd.people[1].pos={x:(sum+d)/2,y:(sum-d)/2}
+      const drop=g.drop.bind(g)
+      g.drop=()=>{
+        drop()
+        const {origin:o,direction:dir}=g.plate,tt=.4
+        const dx=o.x+tt*215*dir,dy=o.y+tt*44-12-Math.abs(Math.cos(tt*9))*16*(1-tt)+14
+        const d=(dx-760)/37.46261,sum=(dy-170)/17.52461
+        g.crowd.people[1].pos={x:(sum+d)/2,y:(sum-d)/2}
+      }
     })
-    await t.station('extension');await t.lift({preset:50,reps:2})
+    await t.station('extension-1');await t.lift({preset:50,reps:2})
     await t.until(g=>!g.plate,2000)
     s=await t.S();assert.deepEqual(s.log.map(a=>a.kind),['lift','lift','plate'])
     let ev=await t.events()
     assert.equal(ev.said.filter(e=>e.msg==='HEI!').length,1);assert.equal(ev.pops.filter(p=>p.d===-25).length,1)
     // Success with the same visitor in place: no plate, no fine.
-    await t.station('extension');await t.outcome(true);await t.lift({preset:50,reps:2})
+    await t.station('extension-1');await t.outcome(true);await t.lift({preset:50,reps:2})
     s=await t.S();assert(!s.plate);await t.adv(1500)
     s=await t.S();assert.deepEqual(s.log.map(a=>a.kind),['lift','lift','plate','lift'])
     await t.tap('[data-do=pause]');await t.tap('[data-do=finish]')
@@ -367,7 +405,7 @@ const flows={
     await t.until((g,last)=>g.elapsed>last+180000,130000,last)
     await t.tap('#roar');assert.equal(await boost(),1)
     // The next set uses and clears the boost; roar is locked while lifting.
-    await t.station('rack');await t.outcome(true)
+    await t.station('press-1');await t.outcome(true)
     await t.tap('[data-do=lift]');assert(await t.page.locator('#roar').isDisabled())
     await t.until(g=>!g.active)
     assert.equal(await boost(),0)
@@ -396,7 +434,7 @@ const flows={
     const dims=[]
     for(let i=0;i<40;i++){
       const s=await t.S();if(s.collapsed)break
-      await t.station('bench');await t.lift({preset:100,reps:15,kg:Math.floor(b.maxLoad*maxKg(character('make'),exercises[1])/b.kgStep)*b.kgStep})
+      await t.station('bench-5');await t.lift({preset:100,reps:15,kg:Math.floor(b.maxLoad*maxKg(character('make'),exercises[1])/b.kgStep)*b.kgStep})
       dims.push(await t.page.locator('.vignette').evaluate(el=>el.classList.contains('dim')))
     }
     let s=await t.S()
@@ -408,7 +446,7 @@ const flows={
     assert(first>0&&dims.slice(first).every(Boolean),'dim only when nearly spent')
     // Collapsed: nothing works, nothing scores.
     assert(await t.page.locator('#roar').isDisabled())
-    await t.tap('.labels [data-value=rack]').catch(()=>{})
+    await t.page.locator('.labels button:not(.off)').first().tap({timeout:1000}).catch(()=>{})
     assert.equal((await t.S()).path,0)
     await t.until(g=>g.finished,2500)
     const r=await t.result();await t.shot('exhausted-result');assert.equal(r.heading.toLowerCase(),'sali suljettu!')
@@ -429,15 +467,16 @@ const flows={
     const kg=Math.floor(b.maxLoad*maxKg(character('make'),exercises[1])/b.kgStep)*b.kgStep
     // Heavy sets, then one trimmed set, so that two roars exhaust the player.
     const perRep=exercises[1].c*(b.energyBase+kg/maxKg(character('make'),exercises[1]))
-    while((await t.S()).state.energy>10+15*perRep){await t.station('bench');await t.lift({kg,reps:15})}
+    while((await t.S()).state.energy>10+15*perRep){await t.station('bench-1');await t.lift({kg,reps:15})}
     const left=(await t.S()).state.energy
-    if(left>10){await t.station('bench');await t.lift({kg,reps:Math.max(1,Math.ceil((left-10)/perRep))})}
+    if(left>10){await t.station('bench-1');await t.lift({kg,reps:Math.max(1,Math.ceil((left-10)/perRep))})}
     const e=(await t.S()).state.energy
     assert(e>5&&e<=10,`energy ${e} before the roars`)
-    await t.floor({x:5,y:5});await t.until(g=>!g.path.length)
+    await t.floor({x:3,y:11});await t.until(g=>!g.path.length)
     await t.tap('#roar')
-    await t.g(g=>{g.crowd.due=g.elapsed})
+    await t.lane('platform-2')
     await t.until(g=>g.crowd.phase(g.elapsed)==='warning',30000)
+    assert(inside(lane2,(await t.S()).pos),'standing in the lit lane')
     await t.tap('#roar')
     let s=await t.S();assert(s.collapsed);assert.equal(s.state.energy,0)
     await t.adv(2500)
@@ -449,7 +488,7 @@ const flows={
 
   async pauseMidSet(){
     const t=await open();await t.start('tuula');await t.quiet();await t.outcome(true)
-    await t.station('rack');await t.set({preset:50,reps:8});await t.tap('[data-do=lift]')
+    await t.station('press-1');await t.set({preset:50,reps:8});await t.tap('[data-do=lift]')
     await t.until(g=>g.elapsed-g.active.lift.at>=1200)
     const cue=await t.page.locator('#cue').innerText()
     assert.match(cue,/3 \/ 8/)
@@ -465,7 +504,7 @@ const flows={
     const lift=s.log.at(-1)
     assert(s.elapsed-lift.at>=8*b.repMs&&s.elapsed-lift.at<8*b.repMs+60,'set lasted 4 s of active time')
     // Walking stops while paused too.
-    await t.tap('.labels [data-value=extension]');await t.adv(300)
+    await t.walkTo('cable-high');await t.adv(300)
     const p=(await t.S()).pos
     await t.page.keyboard.press('Escape');await t.adv(3000)
     assert.deepEqual((await t.S()).pos,p)
@@ -483,8 +522,11 @@ const flows={
       assert.equal(await t.page.evaluate(()=>[...document.querySelector('#ui').classList].join()),'')
       assert.equal(await t.g(g=>g.game.scene.scenes.length),1,'one gym scene')
       assert(!await t.page.locator('#roar').isDisabled(),'roar enabled after replay')
+      // The camera starts at the door again.
+      const s=await t.S(), me=await t.logical(spot('start'))
+      assert(me.x>0&&me.x<960&&me.y>0&&me.y<540&&!s.cam.free,'spawn in view')
       // A visible label reacts after replay.
-      const name=id==='make'?'press':'extension'
+      const name=id==='make'?'press-1':'bench-incline'
       await t.station(name)
       assert.match(await t.page.locator('#ui').getAttribute('class'),/choosing/)
       if(i===1){
@@ -509,9 +551,9 @@ const flows={
   async coverage(){
     const t=await open();await t.start('jonna');await t.quiet();await t.outcome(true)
     const marks=()=>t.page.locator('.coverage span b').allInnerTexts()
-    await t.station('platform');await t.lift({move:'snatch',preset:50,reps:2})
+    await t.station('platform-2');await t.lift({move:'snatch',preset:50,reps:2})
     assert.deepEqual(await marks(),['½','○','½','○'])
-    for(const [station,move,reps] of [['rack','squat',15],['bench','bench',8],['cable','row',8],['cable','crunch',8]]){
+    for(const [station,move,reps] of [['rack-3','squat',15],['bench-1','bench',8],['cable-low','row',8],['cable-high','crunch',8]]){
       await t.station(station);await t.lift({move,preset:75,reps})
     }
     assert.deepEqual(await marks(),['✓','✓','✓','✓'])
@@ -529,7 +571,7 @@ const flows={
     await t.page.evaluate(()=>{navigator.canShare=()=>true;navigator.share=async({files})=>{window.__shared=(window.__shared??0)+files.length}})
     await t.start('kalle','Ka\u0308lle')
     assert.equal(await t.page.evaluate(()=>localStorage.getItem('salipeli.nick')),'Källe')
-    await t.quiet();await t.outcome(true);await t.station('extension');await t.lift({preset:50,reps:1})
+    await t.quiet();await t.outcome(true);await t.station('press-1');await t.lift({preset:50,reps:1})
     await t.tap('[data-do=pause]');await t.tap('[data-do=finish]')
     await t.result();await t.tap('[data-do=share]')
     for(let i=0;i<100&&!await t.page.evaluate(()=>window.__shared);i++)await t.adv(50)
@@ -544,13 +586,134 @@ const flows={
     // After a set the player still stands at the machine. Visitors must not claim it.
     const t=await open();await t.start('jonna');await t.outcome(true)
     await t.g(g=>{g.crowd.due=1e12})
-    await t.station('extension');await t.lift({preset:50,reps:1})
+    await t.station('extension-1');await t.lift({preset:50,reps:1})
     for(let i=0;i<120;i++){
       await t.adv(500)
-      const claim=await t.g(g=>g.crowd.people.find(v=>v.station==='extension')?.id)
+      const claim=await t.g(g=>g.crowd.people.find(v=>v.station==='extension-1')?.id)
       assert.equal(claim,undefined,`a visitor claimed the player's machine after ${i/2} s`)
     }
-    await t.tap('.labels [data-value=extension]');await t.until(g=>g.panel.open,1000)
+    await t.tap('.labels [data-value=extension-1]');await t.until(g=>g.panel.open,1000)
+    await t.close()
+  },
+
+  async dragPan(){
+    const t=await open();await t.start('jonna');await t.quiet()
+    const m=t.page.mouse
+    // Mouse drag on the floor: the view follows the hand, nobody walks, nothing opens.
+    let s0=await t.S()
+    await m.move(300,200);await m.down();await m.move(400,260,{steps:4});await m.move(600,400,{steps:6});await m.up()
+    await t.adv(300)
+    let s=await t.S()
+    assert(Math.abs((s0.cam.cx-s.cam.cx)-300/s.cam.z)<1.5&&Math.abs((s0.cam.cy-s.cam.cy)-200/s.cam.z)<1.5,`drag pans the view (${s0.cam.cx},${s0.cam.cy} → ${s.cam.cx},${s.cam.cy})`)
+    assert.equal(s.path,0);assert.equal(s.target,'');assert.equal(s.panel,'');assert(s.cam.free)
+    // The view stays where the player left it.
+    await t.adv(2000);assert.deepEqual((await t.S()).cam,s.cam)
+    // A drag that starts on a station label pans too and does not choose the station.
+    const label=t.page.locator('.labels button:not(.off) span').first()
+    const box=await label.boundingBox()
+    await m.move(box.x+box.width/2,box.y+box.height/2);await m.down();await m.move(box.x+box.width/2-160,box.y-90,{steps:6});await m.up()
+    await t.adv(300);s0=s;s=await t.S()
+    assert(Math.hypot(s.cam.cx-s0.cam.cx,s.cam.cy-s0.cam.cy)>100,'label drag pans')
+    assert.equal(s.path,0);assert.equal(s.target,'');assert.equal(s.panel,'')
+    // A touch drag (real touch events, no pointer cancel by the browser) pans as well.
+    const cdp=await t.page.context().newCDPSession(t.page)
+    const touch=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]})
+    await touch('touchStart',300,200);for(let i=1;i<=6;i++)await touch('touchMove',300+i*30,200+i*20);await touch('touchEnd')
+    await t.adv(300);s0=s;s=await t.S()
+    assert(Math.abs((s0.cam.cx-s.cam.cx)-180/s.cam.z)<2&&Math.abs((s0.cam.cy-s.cam.cy)-120/s.cam.z)<2,`touch drag pans (${s0.cam.cx},${s0.cam.cy} → ${s.cam.cx},${s.cam.cy})`)
+    assert.equal(s.path,0);assert.equal(s.panel,'')
+    // A tap with a little finger jitter still walks, and the camera follows again.
+    const p=await t.screen({x:27,y:12}),before=s.cam
+    await t.look({x:27,y:12})
+    const q=await t.screen({x:27,y:12})
+    await m.move(q.x,q.y);await m.down();await m.move(q.x+5,q.y-4);await m.up()
+    await t.adv(100)
+    s=await t.S();assert(s.path>0,'jittery tap walks');assert(!s.cam.free,'walking re-attaches the camera')
+    void p;void before
+    await t.close()
+  },
+
+  async areaChips(){
+    const t=await open();await t.start('tiina');await t.quiet()
+    const chips=await t.page.locator('.areas button').allInnerTexts()
+    assert.deepEqual(chips,['Takahuone','Nostolava','Vapaat painot','Laitteet','Penkit','Kardio'])
+    const areas=Object.fromEntries(map.layers[0].objects.filter(o=>o.type==='area').map(o=>[o.name,world({x:(o.x+o.width/2)/32-.5,y:(o.y+o.height/2)/32-.5})]))
+    for(const name of ['backroom','lifting','weights','machines','benches','cardio']){
+      await t.tap(`.areas [data-value=${name}]`);await t.adv(1600)
+      const s=await t.S(), v={w:960/s.cam.z,h:540/s.cam.z}
+      // The view centres on the area unless a world edge stops it.
+      const want={x:Math.min(Math.max(areas[name].x,v.w/2),1760-v.w/2),y:Math.min(Math.max(areas[name].y,v.h/2),1060-v.h/2)}
+      assert(Math.hypot(s.cam.cx-want.x,s.cam.cy-want.y)<3,`${name}: camera at ${s.cam.cx},${s.cam.cy}, want ${want.x},${want.y}`)
+      assert.equal(s.path,0);assert(s.cam.free)
+      assert.equal(await t.page.locator(`.areas [data-value=${name}]`).getAttribute('aria-pressed'),'true',`${name} chip marked`)
+      const shown=await t.page.locator('.labels button:not(.off)').count()
+      assert(shown<=8,`${name}: ${shown} labels`)
+      await t.shot(`area-${name}`)
+    }
+    // The bench row shows bench labels; tapping one walks there from the far side and opens the deck.
+    await t.tap('.areas [data-value=benches]');await t.adv(1600)
+    assert(await t.page.locator('.labels [data-kind=bench]:not(.off)').count()>=3,'bench labels in view')
+    await t.close()
+  },
+
+  async farStationRecentres(){
+    const t=await open();await t.start('kalle');await t.quiet()
+    await t.tap('.areas [data-value=lifting]');await t.adv(1600)
+    // The player at the door is far off screen.
+    let me=await t.logical(spot('start'))
+    assert(me.x>960||me.y>540,'player off screen after panning')
+    assert(await t.page.locator('.labels [data-value=rack-3]').isVisible(),'far station label shown')
+    await t.tap('.labels [data-value=rack-3]')
+    let s=await t.S();assert.equal(s.target,'rack-3');assert(!s.cam.free)
+    await t.adv(1200)
+    s=await t.S();me=await t.g(g=>g.cam.toScreen({x:760+(g.pos.x-g.pos.y)*37.46261,y:170+(g.pos.x+g.pos.y)*17.52461-48}))
+    assert(me.x>300&&me.x<660&&me.y>150&&me.y<400,`player re-centred while walking (${me.x},${me.y})`)
+    await t.until(g=>g.panel.open,20000)
+    me=await t.g(g=>g.cam.toScreen({x:760+(g.pos.x-g.pos.y)*37.46261,y:170+(g.pos.x+g.pos.y)*17.52461}))
+    await t.adv(800)
+    me=await t.g(g=>g.cam.toScreen({x:760+(g.pos.x-g.pos.y)*37.46261,y:170+(g.pos.x+g.pos.y)*17.52461}))
+    // The deck covers the bottom; the player's feet stay above it.
+    const deckTop=await t.page.locator('.panel').evaluate(el=>el.offsetTop)
+    assert(me.y<deckTop,`player above the deck (${me.y} < ${deckTop})`)
+    // A drag is ignored while the deck is open.
+    const c=(await t.S()).cam
+    await t.page.mouse.move(400,120);await t.page.mouse.down();await t.page.mouse.move(600,200,{steps:5});await t.page.mouse.up()
+    await t.adv(100)
+    assert.equal((await t.S()).cam.cx,c.cx);assert.equal((await t.S()).panel,'rack-3','the drag does not close the deck')
+    await t.shot('far-station-deck')
+    await t.close()
+  },
+
+  async hazardAvoidance(){
+    const t=await open();await t.start('jonna');await t.quiet()
+    await t.floor({x:3,y:9});await t.until(g=>!g.path.length,20000)
+    // No lift: the straight line down the strip is the shortest way.
+    await t.floor({x:3,y:13})
+    let s=await t.S();assert(s.tiles.some(p=>inside(lane2,p)),'idle route uses the strip')
+    await t.floor({x:3,y:13});await t.floor({x:3,y:9});await t.until(g=>!g.path.length)
+    // Lane 2 lit: the same trip goes round its segment, and no fine is due.
+    await t.lane('platform-2')
+    await t.until(g=>g.crowd.phase(g.elapsed)==='warning',30000)
+    await t.shot('hazard-warning')
+    await t.floor({x:3,y:13})
+    s=await t.S();assert(s.path>0);assert(!s.tiles.some(p=>inside(lane2,p)),`route avoids the lit lane: ${JSON.stringify(s.tiles)}`)
+    await t.until(g=>!g.path.length,6000)
+    await t.until(g=>g.crowd.phase(g.elapsed)==='active',3000)
+    await t.adv(500)
+    s=await t.S();assert.deepEqual(s.pos,{x:3,y:13});assert.equal(s.log.filter(a=>a.kind==='cross').length,0)
+    // A walk that is under way when the lane lights up is re-routed.
+    await t.until(g=>g.crowd.phase(g.elapsed)==='idle',10000)
+    await t.floor({x:2,y:6});await t.until(g=>!g.path.length)
+    await t.lane('platform-2')
+    await t.until(g=>g.crowd.lifting.path.length<=1,15000)
+    await t.floor({x:3,y:13})
+    s=await t.S();assert(s.tiles.some(p=>inside(lane2,p)),'still idle: straight route')
+    await t.until(g=>g.crowd.phase(g.elapsed)==='warning',3000)
+    s=await t.S()
+    assert(!inside(lane2,s.pos),'not in the lane yet when it lights up')
+    assert(!s.tiles.some(p=>inside(lane2,p)),`re-routed at the warning: ${JSON.stringify(s.tiles)}`)
+    await t.until(g=>!g.path.length,6000)
+    assert.equal((await t.S()).log.filter(a=>a.kind==='cross').length,0)
     await t.close()
   },
 }

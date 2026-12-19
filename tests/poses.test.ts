@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { poseRig, knee } from '../game/art/sprites/pose'
+import { poseRig, knee, idlePoses, isIdlePose, shoulderAt, standRise, drinkAngle } from '../game/art/sprites/pose'
 import { exercises } from '../shared/scoring'
 
 // Check the midpoint at the loop boundary too: a snapped elbow there is visible every rep.
@@ -39,5 +39,83 @@ describe('machine contact',()=>{
   it('anchors cable ends on the baked pulleys, not in mid-air',()=>{
     expect(poseRig('jonna','crunch',0,0,0).cable).toEqual([8.6,0])
     expect(poseRig('jonna','row',0,0,0).cable).toEqual([20.3,29])
+  })
+})
+
+// Idle fidgets for NPCs and the resting player (layout plan L3).
+describe('idle poses',()=>{
+  const cast=[['make',2],['jonna',0],['tuula',1],['tiina',1],['kalle',0],['lifter',2],['fan',0],['phone',0],['mirror',1],['pena',1]] as const
+  const fresh=idlePoses.filter(p=>p!=='flex')
+  const px=([x,y]:[number,number])=>[x*2.1,y*2.85]
+  const gap=(a:[number,number],b:[number,number])=>Math.hypot(px(a)[0]-px(b)[0],px(a)[1]-px(b)[1])
+  it('exports the idle set for the crowd, with the older flex',()=>{
+    expect(fresh).toEqual(['scroll','stretch-reach','stretch-quad','stretch-arm','stretch-side','pose-double','pose-lat','drink','watch','recover','chat','wipe'])
+    expect(idlePoses).toContain('flex')
+    for(const p of fresh)expect(isIdlePose(p)).toBe(true)
+    expect(isIdlePose('flex')).toBe(false);expect(isIdlePose('idle')).toBe(false)
+  })
+  for(const pose of fresh){
+    it(`${pose}: finite, looping and within arm's reach for every actor`,()=>{
+      for(const [id,bulk] of cast)for(const fatigue of [0,1,2,3]){
+        for(let f=0;f<4;f+=.5){
+          const r=poseRig(id,pose,f,fatigue,bulk)
+          const pts=[r.hip,r.chest,r.face,...r.arms.flat(),...r.legs.flat()]
+          for(const p of pts)for(const v of p)expect(Number.isFinite(v)).toBe(true)
+          for(const i of [0,1]){
+            const [elbow,hand]=r.arms[i],sh=shoulderAt(r,i,bulk)
+            // Upper arm 15 px, forearm 14.5 px; overhead stretches allow up to 16 % longer.
+            expect(gap(sh,hand)).toBeLessThan(29.5*1.16+.5)
+            if(Number.isInteger(f)){
+              expect(gap(sh,elbow)).toBeGreaterThan(14.4);expect(gap(sh,elbow)).toBeLessThan(15*1.16+.1)
+              expect(gap(elbow,hand)).toBeGreaterThan(13.9);expect(gap(elbow,hand)).toBeLessThan(14.5*1.16+.1)
+            }
+            // Never above the head's top margin or below the floor.
+            expect(px(hand)[1]).toBeGreaterThan(0);expect(r.legs[i][1][1]).toBeLessThanOrEqual(33)
+          }
+        }
+        // The 3.5 frame sits halfway between key 3 and key 0, so the loop never snaps.
+        const a=poseRig(id,pose,3,fatigue,bulk),b=poseRig(id,pose,0,fatigue,bulk),mid=poseRig(id,pose,3.5,fatigue,bulk)
+        const avg=(u:number[],v:number[])=>u.map((x,i)=>(x+v[i])/2)
+        for(const key of ['arms','legs'] as const){
+          const m=mid[key].flat(2),e=avg(a[key].flat(2),b[key].flat(2))
+          m.forEach((x,i)=>expect(x).toBeCloseTo(e[i],6))
+        }
+        avg(a.chest,b.chest).forEach((x,i)=>expect(mid.chest[i]).toBeCloseTo(x,6))
+      }
+    })
+  }
+  it('keeps props and contacts on the hands',()=>{
+    for(const [id,bulk] of cast){
+      const lift=standRise(id)/2.85
+      for(let f=0;f<4;f++){
+        // Both hands hold the one phone.
+        const s=poseRig(id,'scroll',f,0,bulk)
+        expect(gap(s.arms[0][1],s.arms[1][1])).toBeLessThan(6)
+        // The quad stretch: the held foot stays in the near hand.
+        const q=poseRig(id,'stretch-quad',f,0,bulk),hand=q.arms[0][1],foot=q.legs[0][1]
+        expect(gap(hand,[foot[0],foot[1]+lift])).toBeLessThan(2)
+        // Hands rest on the knees while catching breath.
+        const r=poseRig(id,'recover',f,0,bulk)
+        for(const i of [0,1])expect(gap(r.arms[i][1],[r.legs[i][0][0],r.legs[i][0][1]-lift])).toBeLessThan(3.5)
+        // The pulled arm reaches across the chest; the other hand holds it.
+        const a=poseRig(id,'stretch-arm',f,0,bulk)
+        expect(a.arms[0][1][0]).toBeGreaterThan(a.chest[0])
+        const [e,h]=a.arms[0],grab=a.arms[1][1]
+        expect(gap(grab,[(e[0]*.6+h[0]*.4),(e[1]*.6+h[1]*.4)])).toBeLessThan(3)
+        // Wiping happens at hip height in front of the body.
+        const w=poseRig(id,'wipe',f,0,bulk)
+        expect(Math.abs(w.arms[0][1][1]-w.hip[1])).toBeLessThan(2.5);expect(w.arms[0][1][0]).toBeGreaterThan(w.hip[0])
+        // Overhead reach: hands meet above the face.
+        const o=poseRig(id,'stretch-reach',f,0,bulk)
+        expect(gap(o.arms[0][1],o.arms[1][1])).toBeLessThan(4);expect(o.arms[0][1][1]).toBeLessThan(o.face[1]-1)
+      }
+      // At the top of the sip, the bottle's cap (9 px from the palm along drinkAngle) is at the mouth.
+      const d=poseRig(id,'drink',2,0,bulk),tip=drinkAngle(2),[hx,hy]=px(d.arms[1][1])
+      const [mx,my]=px([d.face[0]+1.2,d.face[1]+12/2.85])
+      expect(Math.hypot(hx+Math.sin(tip)*9-mx,hy-Math.cos(tip)*9-my)).toBeLessThan(2)
+      // The watch wrist is raised in front of the chest on the glance key.
+      const wt=poseRig(id,'watch',2,0,bulk)
+      expect(wt.arms[0][1][0]).toBeGreaterThan(wt.chest[0]+3);expect(wt.arms[0][1][1]).toBeLessThan(wt.chest[1]+2)
+    }
   })
 })

@@ -1,4 +1,5 @@
 import type { Point } from './sprites/pixels'
+import { isIdlePose } from './sprites/pose'
 
 // Drawn in a 100-unit portrait space; the eyes are the pivot. Light from high left.
 const ink='#281d2b', ivory='#fff8e7'
@@ -16,11 +17,20 @@ export function paintFace(c:CanvasRenderingContext2D,at:Point,id:string,pose:str
   const make=id==='make', older=id==='lifter', glasses=id==='kalle', shades=id==='mirror'
   const bun=id==='tuula', puff=id==='tiina', pony=id==='jonna', fan=id==='fan', phone=id==='phone', cap=id==='pena'
   const broad=make||older||cap, down=pose==='down', roar=pose==='roar'
-  const strain=!['walk','idle','phone','flex','shake','down'].includes(pose) && frame>=1 && frame<3
+  const idle=isIdlePose(pose), k=Math.floor(frame)&3, half=frame-Math.floor(frame)
+  // Head tilt per idle key (radians, + looks down towards the facing side); halves blend.
+  const lookTable:Record<string,number[]>={
+    scroll:[.3,.33,.3,.28], watch:[.08,.2,.3,.22], drink:[0,-.12,-.3,-.16], recover:[.12,.1,.06,.1],
+    'stretch-side':[-.06,-.16,-.24,-.16], 'stretch-reach':[-.04,-.1,-.13,-.08], wipe:[.22,.24,.22,.2],
+    chat:[0,.05,-.03,.04], 'stretch-arm':[-.05,-.1,-.12,-.1], 'pose-double':[-.04,-.08,-.1,-.08],
+  }
+  const looks=lookTable[pose], look=looks?looks[k]+(looks[(k+1)&3]-looks[k])*half:0
+  const strain=!['walk','idle','phone','flex','shake','down'].includes(pose) && !idle && frame>=1 && frame<3
+  const panting=pose==='recover', talking=pose==='chat'&&(k===1||k===3)
   const wave=Math.sin(frame*Math.PI/2), blink=pose==='idle'&&frame===3.5
   const [sun,base,shade,dark]=puff||phone?skin.deep:pony||shades||older?skin.warm:skin.light
   const [shine,hue,low,deep]=puff?hair.violet:fan?hair.rose:pony||shades?hair.gold:older?hair.silver:bun||cap?hair.russet:hair.navy
-  const tilt=down?.72:pose==='bench'?-.91:phone&&pose==='phone'?.39:roar?-.26:pose==='press'?-.38:fatigue>=2?.19:pony?-.08:glasses?.1:0
+  const tilt=idle?look+(fatigue>=2?.08:0):down?.72:pose==='bench'?-.91:phone&&pose==='phone'?.39:roar?-.26:pose==='press'?-.38:fatigue>=2?.19:pony?-.08:glasses?.1:0
   c.save(); c.translate(...at); c.rotate(tilt+wave*(pose==='walk'?.055:.025));c.scale(make?.146:broad?.136:.119,.14)
   const draw=(d:string,color:string|CanvasGradient,edge=0,border=ink)=>{
     const path=new Path2D(d)
@@ -125,7 +135,7 @@ export function paintFace(c:CanvasRenderingContext2D,at:Point,id:string,pose:str
     c.save();c.translate(far?33:0,far?-2:0);if(far)c.scale(-.69,.96)
     draw('M-18 -8 Q-8 -18 12 -6 L8 1 L-11 -1Z',dark+'ae')
     if(down||fatigue===3)line('M-8 -5 L6 6 M-8 6 L5 -6',ink,5)
-    else if((strain||roar)&&!make||blink||pose==='phone'||(far&&pony&&pose==='flex'))line('M-12 2 Q-3 -6 9 1',ink,4.6)
+    else if((strain||roar)&&!make||blink||pose==='phone'||(pose==='drink'&&k===2)||(far&&pony&&pose==='flex'))line('M-12 2 Q-3 -6 9 1',ink,4.6)
     else{
       draw('M-12 -1 Q-5 -7 10 -.6 Q3 5 -6 3Z',ivory,1.7)
       spot(1.7,-.4,3.9,pony?'#287674':bun?'#668464':'#593833');spot(2,-.3,2.6,ink);spot(.8,-1.8,1.12,ivory)
@@ -144,14 +154,14 @@ export function paintFace(c:CanvasRenderingContext2D,at:Point,id:string,pose:str
     draw('M-8 20 Q7 10 34 16 Q45 26 34 46 Q5 58 -8 20Z',ink,4)
     draw('M-4 20 Q13 15 33 19 L32 24 L0 25Z M6 41 Q21 46 34 38 L31 44 Q18 51 6 41Z',ivory)
     draw('M6 38 Q20 26 31 36 L20 41Z','#eb8273')
-  }else if(roar||fatigue===3||down){
+  }else if(roar||fatigue===3||down||panting){
     draw('M-1 24 Q11 10 33 18 L30 32 Q11 44 -1 24',ink,3)
     draw('M4 21 Q14 16 30 20 L29 23 L7 24Z',ivory)
     draw('M10 33 Q17 24 27 31 L20 35Z','#f67579')
   }else if(make&&!strain&&pose!=='flex'){
     draw('M0 23 Q13 14 34 21 L30 26 L22 23 L13 24Z','#d69873')
     line('M1 23 Q16 19 30 23',ink,3)
-  }else if(strain||pose==='flex'||fan||pony||cap){
+  }else if(strain||pose==='flex'||pose==='pose-double'||pose==='pose-lat'||talking||fan||pony||cap){
     draw(strain?'M-4 25 Q14 13 33 19 L31 26 L2 30Z':'M-4 17 Q9 23 34 16 Q16 38 -4 17Z',ink,3)
     draw(strain?'M0 25 Q14 18 30 20 L29 24 L4 27Z':'M0 19 Q12 23 30 17 Q19 28 7 24Z',ivory)
   }else{

@@ -45,7 +45,7 @@ export function joint(a: Point, b: Point, side: number, l1 = UPPER, l2 = FORE): 
   dx *= s; dy *= s; d *= s
   const along = (l1*l1-l2*l2+d*d)/(2*d), h = Math.sqrt(Math.max(0,l1*l1-along*along))
   const ux = dx/d, uy = dy/d
-  return [[a[0]+(ux*along+side*uy*h)/UX, a[1]+(uy*along-side*ux*h)/UY],[a[0]+dx/UX, a[1]+dy/UY]]
+  return [[a[0]+(ux*along-side*uy*h)/UX, a[1]+(uy*along+side*ux*h)/UY],[a[0]+dx/UX, a[1]+dy/UY]]
 }
 
 function idleRig(rig: Rig, id: string, pose: string, f: number, fatigue: number, bulk: number) {
@@ -58,7 +58,9 @@ function idleRig(rig: Rig, id: string, pose: string, f: number, fatigue: number,
     rig.chest = [x, y+slump]
     rig.face = [x+lean+tremor, y-8+slump*1.4]
   }
-  const reach = (i: number, hand: Point, side: number) => { rig.arms[i] = joint(shoulderAt(rig,i,bulk),hand,side) }
+  const reach = (i: number, hand: Point, side: number, long = 1) => {
+    rig.arms[i] = joint(shoulderAt(rig,i,bulk),hand,side,UPPER*long,FORE*long)
+  }
   // Legs are drawn without the standing lift; the hip root sits ~1.4 units above the rig hip.
   const step = (i: number, foot: Point, side = -1) => {
     const root: Point = [rig.hip[0]+(i ? 1 : -1)*(1.9+bulk*.45), rig.hip[1]-(1+standRise(id))/UY]
@@ -73,8 +75,8 @@ function idleRig(rig: Rig, id: string, pose: string, f: number, fatigue: number,
       stand(.3,14.8+beat(0,.12,0,.06),1.3)
       const bob = beat(0,.3,.05,-.15)
       const [cx,cy] = rig.chest
-      reach(0,[cx+3.2,cy+5.3+bob],1)
-      reach(1,[cx+5.3,cy+4.7+bob],-1)
+      reach(0,[cx+3.4,cy+3.9+bob],1)
+      reach(1,[cx+5.4,cy+3.4+bob],1)
       break
     }
     case 'stretch-reach': {
@@ -82,9 +84,14 @@ function idleRig(rig: Rig, id: string, pose: string, f: number, fatigue: number,
       rig.hip = [0,21.6-r*.35]
       stand(0,14.6-r*.7,-.15)
       const [cx,cy] = rig.chest
-      const top: Point = [cx+.5,cy-8.9-1.9*r]
-      reach(0,[top[0]-.5,top[1]+.15],-1)
-      reach(1,[top[0]+.6,top[1]],1)
+      // Overhead the straight arm reads short against the big heads; allow a longer reach.
+      const top: Point = [cx+.6,cy-10.4-1.6*r]
+      reach(0,[top[0]-.5,top[1]],-1,1.1)
+      reach(1,[top[0]+.6,top[1]],1,1.1)
+      // Broad shoulders can't reach as high: lower both to the shorter reach so the hands stay clasped.
+      const y = Math.max(rig.arms[0][1][1],rig.arms[1][1][1])
+      reach(0,[top[0]-.5,y+.15],-1,1.1)
+      reach(1,[top[0]+.6,y],1,1.1)
       break
     }
     case 'stretch-quad': {
@@ -92,14 +99,14 @@ function idleRig(rig: Rig, id: string, pose: string, f: number, fatigue: number,
       rig.hip = [.4,21.8]
       stand(.4+sway*.4,14.8,.7)
       // The near foot is held behind the seat; the hand meets it, so they never part.
-      const hand = joint(shoulderAt(rig,0,bulk),[rig.hip[0]-4.4,23.3+lift],1)
+      const hand = joint(shoulderAt(rig,0,bulk),[rig.hip[0]-5.4-bulk*.5,22.3+lift],1)
       rig.arms[0] = hand
       const foot: Point = [hand[1][0]-.4,hand[1][1]-lift-.2]
       const root: Point = [rig.hip[0]-(1.9+bulk*.45),rig.hip[1]-(1+standRise(id))/UY]
-      const knee: Point = [root[0]+1.8,root[1]+6.2]
+      const knee: Point = [root[0]+.5,root[1]+6.4]
       rig.legs[0] = [knee,foot]
       step(1,[1.4+bulk*.3,33])
-      reach(1,[rig.chest[0]+rig.span+7,rig.chest[1]+1.5-sway],-1)
+      reach(1,[rig.chest[0]+rig.span+10,rig.chest[1]-1.2-sway],1)
       break
     }
     case 'stretch-arm': {
@@ -112,22 +119,23 @@ function idleRig(rig: Rig, id: string, pose: string, f: number, fatigue: number,
       break
     }
     case 'stretch-side': {
-      const b = beat(.25,.7,1,.7)
-      rig.hip = [.9*b,21.6]
-      stand(-2.8*b+.2,14.8+.35*b,-1.6*b+.2)
+      const b = beat(.45,.8,1,.8)
+      rig.hip = [1.2*b,21.6]
+      stand(-4*b+.4,14.8+.5*b,-2.2*b+.3)
       const [cx,cy] = rig.chest
-      reach(1,[cx-2.4-2.2*b,cy-10.4+.6*b],-1)
+      reach(1,[cx-6.2-3*b,cy-10+1.6*b],-1,1.16)
       reach(0,[rig.hip[0]-rig.span*.9-1.6,23.6+1.2*b+lift],1)
       break
     }
     case 'pose-double': {
-      const s = beat(.15,.7,1,.8)
+      // A posing routine, not a held flex: set the arms low, sweep up, hit, hold.
+      const s = beat(0,.75,1,.85)
       rig.hip = [0,21.8+.2*s]
       rig.legs = [[[-w-1.4,27],[-w-2.4,33]],[[w+1.1,26.4],[w+2,31.7]]]
       stand(0,14.5-.35*s,-.2)
       for (const i of [0,1]) {
         const sh = shoulderAt(rig,i,bulk), out = i ? 1 : -1
-        const up = (12+14*s)*Math.PI/180, tilt = (22+18*s)*Math.PI/180
+        const up = (-38+64*s)*Math.PI/180, tilt = (28+12*s)*Math.PI/180
         const elbow: Point = [sh[0]+out*UPPER*Math.cos(up)/UX, sh[1]-UPPER*Math.sin(up)/UY]
         rig.arms[i] = [elbow,[elbow[0]-out*FORE*Math.sin(tilt)/UX, elbow[1]-FORE*Math.cos(tilt)/UY]]
       }
@@ -137,7 +145,7 @@ function idleRig(rig: Rig, id: string, pose: string, f: number, fatigue: number,
       const s = beat(.2,.7,1,.7)
       rig.legs = [[[-w-1,26.8],[-w-1.8,33]],[[w+.8,26.2],[w+1.6,31.6]]]
       stand(0,14.4-.4*s,-.2)
-      const hold = bulk===2 ? 5.4 : bulk===1 ? 4.1 : 3.3
+      const hold = bulk===2 ? 7.4 : bulk===1 ? 5.6 : id==='jonna' ? 4.2 : 4.8
       reach(0,[rig.hip[0]-hold,rig.hip[1]-2-.6*s],1)
       reach(1,[rig.hip[0]+hold,rig.hip[1]-2.2-.6*s],-1)
       break
@@ -150,26 +158,26 @@ function idleRig(rig: Rig, id: string, pose: string, f: number, fatigue: number,
       const mouth: Point = [rig.face[0]+1.2,rig.face[1]+(8+4)/UY]
       const tip = drinkAngle(f)
       const atMouth: Point = [mouth[0]-Math.sin(tip)*9/UX,mouth[1]+Math.cos(tip)*9/UY]
-      const low: Point = [cx+rig.span*.9+2.4,cy+6]
-      reach(1,[low[0]+(atMouth[0]-low[0])*r,low[1]+(atMouth[1]-low[1])*r],-1)
+      const low: Point = [cx+rig.span*.9+1.8,cy+8.6]
+      reach(1,[low[0]+(atMouth[0]-low[0])*r,low[1]+(atMouth[1]-low[1])*r],1)
       relaxed(0)
       break
     }
     case 'watch': {
-      const r = beat(.35,1,1,.9)
+      const r = beat(.5,1,1,.9)
       stand(.2,14.7,.9)
       const [cx,cy] = rig.chest
-      reach(0,[cx+3.6,cy+.9+(1-r)*4.4],1)
+      reach(0,[cx+5.6+r*.8,cy+.2+(1-r)*4.6],1)
       relaxed(1)
       break
     }
     case 'recover': {
       const b = beat(0,.5,1,.5)
-      rig.hip = [-3.3,24.4]
-      rig.chest = [3.4,19.6-.5*b+slump*.4]
-      rig.face = [7.6+tremor,13.4-.45*b+slump*.6]
-      step(0,[-w*.55+1.2,33],-1)
-      step(1,[w*.55+2.4,32.4],-1)
+      rig.hip = [-3.4,22.9]
+      rig.chest = [3.7,18.6-.5*b+slump*.4]
+      rig.face = [8.2+tremor,12.3-.45*b+slump*.6]
+      step(0,[-w*.6+.6,33],-1)
+      step(1,[w*.6+1.8,32.4],-1)
       for (const i of [0,1]) {
         const k = rig.legs[i][0]
         reach(i,[k[0]+.9,k[1]-.7-lift],1)
@@ -180,7 +188,7 @@ function idleRig(rig: Rig, id: string, pose: string, f: number, fatigue: number,
       const g = beat(0,1,.35,.8)
       stand(.3,14.6+beat(0,.18,0,.1),.8+beat(0,.25,0,.1))
       const [cx,cy] = rig.chest
-      reach(1,[cx+rig.span*.9+5.6+.5*g,cy+4.6-1.6*g],-1)
+      reach(1,[cx+rig.span*.9+5.6+.5*g,cy+4.6-1.6*g],1)
       relaxed(0)
       break
     }
@@ -190,7 +198,7 @@ function idleRig(rig: Rig, id: string, pose: string, f: number, fatigue: number,
       stand(1.6,15.4,1.5)
       const [cx,cy] = rig.chest
       reach(0,[cx+5.4+x,rig.hip[1]-1.2+y],1)
-      reach(1,[cx+rig.span*.9+4.6,rig.hip[1]-1.3],-1)
+      reach(1,[cx+rig.span*.9+4.6,rig.hip[1]-1.3],1)
       break
     }
   }
