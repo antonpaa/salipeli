@@ -2,7 +2,7 @@ import './style.css'
 import fi from './fi.json'
 import { characters, type Character, type Action, type Result } from '../shared/types'
 import { validNick } from '../shared/nick'
-import { $, ui, modal, menu, choose, toast, board, overlay, help, background, result, shareCard, share, sound, number } from './view'
+import { $, ui, modal, menu, choose, toast, board, overlay, help, background, result, shareCard, share, sound, number, roastCard } from './view'
 import { storage, begin, record } from './board'
 import { fx, music, toggle, unlock } from './audio'
 import { enter, type Workout } from './gym'
@@ -42,11 +42,19 @@ function close(){
   modal.replaceChildren()
   if(gym){gym.paused=false;music(true);void wake()}
 }
+function roast(){
+  if(!gym||gym.busy)return
+  const lifts=gym.lifts
+  if(lifts.length>1){gym.finish();return}
+  const id=lifts[0]?.exercise??'', r=fi.roast
+  const line=!lifts.length?r.none:id==='bench'?r.bench:id==='squat'?r.squat:id==='curl'?r.curl:['snatch','jerk','deadlift'].includes(id)?r.platform:r.generic
+  fx('roast');roastCard(line)
+}
 function complete(r:Result,sets:Action[],duration:number){
   if(!gym)return
   const run=gym;gym=undefined;run.stop();music(false);fx('finish');void lock?.release();lock=undefined
   modal.replaceChildren();toast('')
-  const title=result(chosen,nick,r), target=$('.ranking')
+  const title=result(chosen,nick,r,sets.filter(a=>a.kind==='lift').length===1&&r.energy>0), target=$('.ranking')
   card=shareCard(chosen.id,nick,title,r.score)
   if(!sets.some(a=>a.kind==='lift')){target.textContent=fi.noSets;return}
   void record({nick,charId:chosen.id,score:r.score,sets,token,version:1},duration).then(({best,rank,label,note})=>{
@@ -93,7 +101,8 @@ document.addEventListener('click',e=>{
     case 'help':help();break
     case 'close':close();break
     case 'pause':pause();break
-    case 'finish':gym?.finish();break
+    case 'finish':roast();break
+    case 'quit':gym?.finish();break
     case 'again':card=null;menu(chosen);break
     case 'share':void share(card);break
     default:gym?.command(cmd,btn.dataset.value??'')

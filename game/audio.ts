@@ -20,7 +20,7 @@ function note(freq:number,duration:number,level:number,type:OscillatorType='squa
   g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(level,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+duration)
   osc.connect(g).connect(ctx.destination);osc.start(t);osc.stop(t+duration+.01)
 }
-const riffs={select:[523,784], start:[330,494,659,988],good:[440,659,880],fail:[220,164,98],warn:[698,698],finish:[392,494,587,784,988,1175,1568],drink:[262,330,392,523]}
+const riffs={select:[523,784], start:[330,494,659,988],good:[440,659,880],fail:[220,164,98],warn:[698,698],finish:[392,494,587,784,988,1175,1568],drink:[262,330,392,523],roast:[392,370,330,262]}
 export function fx(kind:keyof typeof riffs|'rep'|'roar'|'plate'){
   if(kind==='roar'){[80,120,159].forEach(f=>note(f,.56,.053,'sawtooth',0,3*f));return}
   if(kind==='rep'||kind==='plate'){

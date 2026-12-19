@@ -61,6 +61,8 @@ export class Workout extends Phaser.Scene {
     this.isPaused=p;this.time.paused=p
     if(p)this.tweens.pauseAll();else this.tweens.resumeAll()
   }
+  /** Lifts logged so far, for the early-exit prompt. */
+  get lifts(){return this.log.filter((a):a is Lift=>a.kind==='lift')}
   get busy(){return !!(this.active||this.collapsed||this.plate)}
   preload(){loadRoom(this)}
   create(){
