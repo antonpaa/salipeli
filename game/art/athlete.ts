@@ -1,0 +1,181 @@
+import { paintFace } from './faces'
+import { illustrate } from './athletes/figure'
+import { poseRig } from './sprites/pose'
+import type { Point } from './sprites/pixels'
+
+type Paint = string | CanvasGradient
+type Cloth = [string,string,string]
+const fair: Cloth = ['#ffdfc4','#eab08d','#b67259']
+const tan: Cloth = ['#ffd6af','#da9367','#a85a42']
+const brown: Cloth = ['#eda77b','#b66c51','#804136']
+const red: Cloth = ['#ff9775','#be4435','#742f32']
+const mint: Cloth = ['#aff6e3','#50cbbb','#228d88']
+const maize: Cloth = ['#ffefa2','#f0b634','#b96925']
+const berry: Cloth = ['#ffabbb','#e7527e','#902758']
+const azure: Cloth = ['#8bc9ef','#3073b6','#233968']
+const pine: Cloth = ['#9fceaa','#448873','#234e42']
+const coal: Cloth = ['#52616b','#25323b','#111923']
+const ginger: Cloth = ['#ffb671','#d96931','#703728']
+const plum: Cloth = ['#d49fc8','#865481','#432943']
+const lime: Cloth = ['#fcfc94','#c5d947','#739536']
+const cast: Record<string,[Cloth,Cloth,number]> = {
+  make:[fair,red,2], jonna:[tan,mint,0], tuula:[fair,maize,1],
+  tiina:[brown,berry,1], kalle:[fair,azure,0], lifter:[tan,ginger,2],
+  fan:[fair,pine,0], phone:[brown,plum,0], mirror:[tan,lime,1], pena:[fair,pine,1],
+}
+const white = '#fff8e6', ink = '#192123'
+const plus = ([x,y]:Point,u:number,v:number):Point => [x+u,y+v]
+const mix = ([x,y]:Point,[u,v]:Point,t=.5):Point => [x+(u-x)*t,y+(v-y)*t]
+
+/** Hand-painted, articulated daylight figures. Coordinates are logical pixels, origin at top centre. */
+export function body(id:string,pose:string,frame:number,fatigue:number,resolution=2):HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = 128*resolution; canvas.height = 108*resolution
+  const c = canvas.getContext('2d')!
+  c.scale(resolution,resolution); c.translate(64,0); c.lineJoin='round'; c.lineCap='round'
+  drawAthlete(c,id,pose,frame,fatigue)
+  return canvas
+}
+
+/** Also used for selection and results: crop the vector art before rasterising. */
+export function drawAthlete(c:CanvasRenderingContext2D,id:string,pose:string,frame:number,fatigue:number){
+  const [base,shirt,bulk] = cast[id] ?? cast.tuula
+  const skin: Cloth = fatigue < 2 ? base : base===brown ? ['#ec9b79','#ba5c4b','#893538'] : ['#ffd1b0','#e89073','#ae4a41']
+  const f = frame & 3, bob = [0,-1,0,1][f]
+  const rig = poseRig(id,pose,frame,fatigue,bulk)
+  const down = pose==='down', bench = pose==='bench', flex = pose==='flex', walking = pose==='walk'
+  if(down)c.translate(0,-3)
+  const convert = ([x,y]: Point):Point => [x*2.1,106.5-(35-y)*2.85]
+  const standing = !['bench','phone','down','press','extension','row','crunch'].includes(pose)
+  const rise = standing ? (id==='jonna'||id==='kalle' ? 4 : 3) : 0
+  const chest = plus(convert(rig.chest),0,down ? 8 : -2-rise)
+  const hip = plus(convert(rig.hip),0,down ? 7 : -1-rise)
+  const face = plus(convert(rig.face),0,down ? 9 : bench ? 5 : 8-rise)
+  const shoulder = (i:number):Point => plus(chest,(i ? 1 : -1)*rig.span*(bulk===2?1.87:bulk===1?1.56:2.07), i ? -.5 : 1.2)
+  const arms = rig.arms.map(([a,b])=>[convert(a),convert(b)])
+  const legs = rig.legs.map(([a,b])=>[convert(a),convert(b)])
+  for(const [,heel] of legs)heel[1]=Math.min(100.7,heel[1])
+  // Overhead extension is limited by the upper margin rather than the legs' scale.
+  for (const [a,b] of arms) {
+    if(b[1]<23){b[1]=Math.max(14,20+(b[1]-8)*.55);a[1]=(chest[1]+b[1])*.5}
+    if (pose==='idle'||walking||flex){b[1]-=rise; a[1]-=rise}
+  }
+  if (walking) {
+    const swing = Math.max(0, -Math.cos(frame*Math.PI/2))
+    arms[1][1]=mix(arms[1][1],plus(hip,4,-5),swing)
+  }
+  if (pose==='shake') {
+    arms[1][1]=plus(face,[23,20,16,20][f],[18,11,2,11][f])
+    arms[1][0]=plus(arms[1][1],2,12)
+  }
+  if (pose==='phone') {
+    arms[1][1][0]+=2; arms[0][1][1]+=1+bob
+  }
+  function at([x,y]:Point,rotation:number,draw:()=>void,sx=1,sy=1) {
+    c.save(); c.translate(x,y); c.rotate(rotation); c.scale(sx,sy); draw(); c.restore()
+  }
+  function grad(x:number,y:number,u:number,v:number,colors:string[]) {
+    const g=c.createLinearGradient(x,y,u,v)
+    colors.forEach((color,i)=>g.addColorStop(i/(colors.length-1),color));return g
+  }
+  const tone = (p:Cloth,r:number) => grad(-r,-r*.4,r,r*.2,p)
+  function path(d:string,paint:Paint,width=0) {
+    const p = new Path2D(d)
+    if(width){c.lineWidth=width;c.strokeStyle=paint;c.stroke(p)}
+    else {c.fillStyle=paint;c.fill(p)}
+  }
+  function oval(x:number,y:number,w:number,h:number,color:Paint,rot=0){
+    c.beginPath();c.ellipse(x,y,w,h,rot,0,Math.PI*2);c.fillStyle=color;c.fill()
+  }
+  function stroke(a:Point,b:Point,w:number,color:Paint){
+    c.lineWidth=w;c.strokeStyle=color;c.beginPath();c.moveTo(...a);c.lineTo(...b);c.stroke()
+  }
+  function box(x:number,y:number,w:number,h:number,color:Paint,r=1){
+    c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=color;c.fill()
+  }
+  const {arm,leg,torso,grip} = illustrate({c,id,pose,frame,bulk,skin,shirt,arms,legs,shoulder,chest,face,hip})
+  function steel(a:Point,b:Point,w:number){
+    stroke(a,b,w+.75,coal[2]);stroke(a,b,w,'#767e7d');stroke(plus(a,0,-w*.2),plus(b,0,-w*.2),w*.34,'#e6e4d9')
+  }
+  function weight([x,y]:Point,small:boolean,side:number){
+    const r=small?5.7:11.2,thick=small?2.75:5.2
+    at([x,y],-.055,()=>{
+      const rubber=grad(0,-r,0,r,['#777976','#333638','#191e22','#0f1417'])
+      for (const dx of [-thick*.6,0]){
+        oval(dx,0,r*.57,r,rubber)
+        box(dx,-r,thick*.76,2*r,rubber,.65)
+        oval(dx+thick*.76,0,r*.57,r,coal[2])
+      }
+      const face=thick*.76
+      oval(face,0,r*.46,r*.86,small?'#485053':'#bc5634')
+      oval(face,0,r*.4,r*.79,ink)
+      oval(face,0,r*.25,r*.41,'#101416')
+      oval(face,0,r*.2,r*.31,'#949896')
+      if(!small)steel([face,0],[face+4.8,-.2],2.6)
+      oval(face+.75,-r*.72,r*.14,.5,white)
+    },side)
+  }
+  function barbell(){
+    const [l,r]=arms.map(a=>a[1])
+    const mid=mix(l,r), half=Math.max(36,(r[0]-l[0])/2+10)
+    const a=plus(mid,-half,2.1),b=plus(mid,half,-2.1)
+    steel(a,b,3.1)
+    for(const [p,d] of [[a,-1],[b,1]] as const){
+      stroke(plus(p,-d*8,0),plus(p,-d*4,0),4.6,coal[2]); weight(p,false,d)
+    }
+  }
+  function handle(){
+    if (!rig.cable)return
+    const end=convert(rig.cable), [left,right]=arms.map(a=>a[1])
+    const p=pose==='crunch'?plus(mix(left,right),0,-14):plus(right,6,0)
+    stroke(end,p,1.65,ink);stroke(end,p,.6,'#999e9b')
+    for(const h of [left,right])stroke(p,h,2.9,coal[1])
+    oval(...end,5,5,ink);oval(...end,3.5,3.5,coal[0]);oval(...end,1.2,1.2,white)
+    oval(...p,2.6,2.6,ginger[1])
+  }
+  function offHand(){
+    const palm=arms[1][1]
+    if(pose==='shake'||(id==='pena'&&(pose==='idle'||walking))){
+      at(palm,pose==='shake'?[0,-.5,-1.76,-.6][f]:.12,()=>{
+        box(-4,-9,8,15,tone(mint,4),2);box(-4.5,-11,9,3.2,white);box(-3,-13,3,2.2,ginger[1])
+        box(0,-6,3,2,white)
+      })
+    }
+    if(pose==='phone')at(palm,-.15,()=>{
+      box(-8,-12,8,14,ink,1.6);box(-7,-11,6,11,'#a3efec',.8)
+      box(-6,-10+f,3,2,pine[1]);box(-5,-6+f,3,2,'#fff')
+    })
+    grip(1)
+  }
+  if(pose==='crunch')handle()
+  if(rig.bar==='back')barbell()
+  leg(1);leg(0)
+  // Trapezius under both moving shoulders. Keep the singlet straps on top.
+  for(const i of [0,1]){
+    const width=bulk===2?9:6
+    const collar=mix(chest,face,.26)
+    stroke(collar,shoulder(i),width+.8,ink)
+    stroke(collar,shoulder(i),width,skin[1])
+  }
+  const farHand=arm(1)
+  if(walking)offHand()
+  // A flex opens the chest square to camera, with both deltoids behind the straps.
+  const open=flex||pose==='idle'||pose==='roar'
+  const nearHand=open?arm(0):undefined
+  torso()
+  if(!open)arm(0)
+  farHand?.();nearHand?.()
+  paintFace(c,face,id,pose,frame,fatigue)
+  if(rig.bar==='front')barbell()
+  if(pose==='raise'||pose==='overhead'||pose==='curl')for(const [,p] of arms){
+    steel(plus(p,-8,0),plus(p,8,0),2.4)
+    for(const d of [-1,1])weight(plus(p,d*7,0),true,d)
+  }
+  if(pose==='extension'){
+    const a=plus(legs[0][1],-2,-4),b=plus(legs[1][1],3,-4)
+    stroke(a,b,8,coal[1]);stroke(plus(a,0,-2),plus(b,0,-2),2,coal[0]);oval(...a,4,4,ink);oval(...a,1.7,1.7,ginger[1])
+  }
+  if(pose!=='crunch')handle()
+  if(!walking)offHand()
+  grip(0)
+}

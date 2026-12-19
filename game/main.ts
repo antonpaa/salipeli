@@ -1,0 +1,103 @@
+import './style.css'
+import fi from './fi.json'
+import { characters, type Character, type Action, type Result } from '../shared/types'
+import { validNick } from '../shared/nick'
+import { $, ui, modal, menu, choose, toast, board, overlay, help, background, result, shareCard, share, sound, number } from './view'
+import { storage, begin, record } from './board'
+import { fx, music, toggle, unlock } from './audio'
+import { enter, type Workout } from './gym'
+import { prefetchRoom } from './stage'
+
+let chosen:Character=characters.find(c=>c.id===storage.read('salipeli.id'))??characters[2]
+let gym:Workout|undefined, nick='', token='', card:Promise<File|null>|null=null, starting=false
+let lock:WakeLockSentinel|undefined
+const portraitMode=matchMedia('(orientation:portrait)')
+const safe=document.body.appendChild(Object.assign(document.createElement('div'),{id:'safe'}))
+safe.style.cssText='position:fixed;inset:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'
+function resize(){
+  const s=getComputedStyle(safe),px=(v:string)=>parseFloat(v)||0
+  const top=px(s.paddingTop),bottom=px(s.paddingBottom)
+  const w=window.innerWidth-px(s.paddingLeft)-px(s.paddingRight),h=window.innerHeight-top-bottom
+  const scale=Math.min(w/960,h/540)
+  document.documentElement.style.setProperty('--scale',String(scale))
+  document.documentElement.style.setProperty('--safe-shift',`${(top-bottom)/2}px`)
+  document.documentElement.style.setProperty('--touch',Math.max(50,Math.ceil(44/scale))+'px')
+  if(portraitMode.matches&&gym)pause()
+}
+async function wake(){
+  if(!navigator.wakeLock||lock&&!lock.released)return
+  try{
+    const handle=await navigator.wakeLock.request('screen')
+    if(gym)lock=handle
+    else void handle.release()
+  }catch{/* No permission or battery saver. */}
+}
+function pause(){
+  if(!gym)return
+  gym.paused=true;music(false)
+  overlay(fi.pause,`<div class="pauseActions"><button data-do="close" class="primary">${fi.resume}</button><button data-do="help">${fi.guide}</button><button data-do="finish" ${gym.busy?'disabled':''}>${fi.finish}</button></div>`,'pause')
+}
+function close(){
+  if(gym&&modal.querySelector('.scroll')){pause();return}
+  modal.replaceChildren()
+  if(gym){gym.paused=false;music(true);void wake()}
+}
+function complete(r:Result,sets:Action[],duration:number){
+  if(!gym)return
+  const run=gym;gym=undefined;run.stop();music(false);fx('finish');void lock?.release();lock=undefined
+  modal.replaceChildren();toast('')
+  const title=result(chosen,nick,r), target=$('.ranking')
+  card=shareCard(chosen.id,nick,title,r.score)
+  if(!sets.some(a=>a.kind==='lift')){target.textContent=fi.noSets;return}
+  void record({nick,charId:chosen.id,score:r.score,sets,token,version:1},duration).then(({best,rank,label,note})=>{
+    target.innerHTML=`${label}　${fi.rank} <b>${rank}.</b>　${fi.record} <b>${number(best.score)}</b><br><small>${note}</small>`
+  }).catch(()=>{target.textContent=fi.network})
+}
+async function start(){
+  if(starting||gym)return
+  const input=$<HTMLInputElement>('#login input')
+  nick=input.value.normalize('NFC').trim()
+  if(!validNick(nick)){input.focus();toast(fi.invalid,3500);return}
+  starting=true;input.blur();storage.put('salipeli.nick',nick);storage.put('salipeli.id',chosen.id)
+  toast('');fx('start');overlay(fi.loading,'','starting')
+  try{
+    token=await begin()
+    gym=await enter(chosen,complete)
+    modal.replaceChildren();void wake()
+    if(document.hidden||portraitMode.matches)pause();else music(true)
+  }finally{starting=false}
+}
+window.addEventListener('resize',resize)
+window.visualViewport?.addEventListener('resize',resize)
+portraitMode.addEventListener('change',e=>{if(e.matches)pause()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
+window.addEventListener('pagehide',pause)
+window.addEventListener('pointerdown',unlock,{passive:true})
+window.addEventListener('keydown',e=>{
+  unlock()
+  if(e.key==='Escape'&&!starting){
+    if(modal.childElementCount)close()
+    else if(gym)pause()
+  }
+})
+ui.addEventListener('submit',e=>{e.preventDefault();void start()})
+document.addEventListener('click',e=>{
+  const btn=(e.target as Element).closest('button')
+  if(!btn||btn.disabled||starting||modal.childElementCount&&!modal.contains(btn))return
+  const cmd=btn.dataset.do!
+  if(cmd!=='sound')fx('select')
+  switch(cmd){
+    case 'select':chosen=characters.find(c=>c.id===btn.dataset.id)!;choose(chosen);break
+    case 'board':void board(nick||storage.read('salipeli.nick'));break
+    case 'sound':toggle();btn.outerHTML=sound();break
+    case 'help':help();break
+    case 'close':close();break
+    case 'pause':pause();break
+    case 'finish':gym?.finish();break
+    case 'again':card=null;menu(chosen);break
+    case 'share':void share(card);break
+    default:gym?.command(cmd,btn.dataset.value??'')
+  }
+})
+resize();background();menu(chosen)
+addEventListener('load',()=>setTimeout(prefetchRoom,500),{once:true})

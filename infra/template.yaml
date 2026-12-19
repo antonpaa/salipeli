@@ -1,0 +1,220 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Salipeli private game origin and public leaderboard
+
+Parameters:
+  Stage:
+    Type: String
+    AllowedValues: [dev, prod]
+    Default: dev
+
+Conditions:
+  Production: !Equals [!Ref Stage, prod]
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Architectures: [arm64]
+    Handler: index.handler
+    MemorySize: 256
+    Timeout: 10
+
+Resources:
+  Scores:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub '${AWS::StackName}-SalipeliScores'
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [Production, true, false]
+      AttributeDefinitions:
+        - { AttributeName: nick_lower, AttributeType: S }
+        - { AttributeName: board, AttributeType: S }
+        - { AttributeName: score, AttributeType: N }
+      KeySchema:
+        - { AttributeName: nick_lower, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: board-score
+          KeySchema:
+            - { AttributeName: board, KeyType: HASH }
+            - { AttributeName: score, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+
+  SessionSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      GenerateSecretString:
+        PasswordLength: 64
+        ExcludePunctuation: true
+
+  Leaderboard:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: '$default'
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 5
+        ThrottlingBurstLimit: 10
+
+  StartSession:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/dist/startSession/
+      Environment:
+        Variables:
+          SESSION_SECRET: !Sub '{{resolve:secretsmanager:${SessionSecret}:SecretString}}'
+      Events:
+        Start:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Leaderboard, Path: /api/session, Method: POST }
+
+  GetScores:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/dist/getScores/
+      Environment:
+        Variables:
+          SCORES_TABLE: !Ref Scores
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:GetItem
+              Resource: !GetAtt Scores.Arn
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !Sub '${Scores.Arn}/index/board-score'
+      Events:
+        List:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Leaderboard, Path: /api/scores, Method: GET }
+        Personal:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Leaderboard, Path: /api/scores/me, Method: GET }
+
+  PostScore:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/dist/postScore/
+      Environment:
+        Variables:
+          SCORES_TABLE: !Ref Scores
+          SESSION_SECRET: !Sub '{{resolve:secretsmanager:${SessionSecret}:SecretString}}'
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: ['dynamodb:GetItem', 'dynamodb:PutItem']
+              Resource: !GetAtt Scores.Arn
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !Sub '${Scores.Arn}/index/board-score'
+      Events:
+        Submit:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Leaderboard, Path: /api/scores, Method: POST }
+
+  GameBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+
+  GameAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub '${AWS::StackName}-${AWS::Region}-game'
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  ApiCache:
+    Type: AWS::CloudFront::CachePolicy
+    Properties:
+      CachePolicyConfig:
+        Name: !Sub '${AWS::StackName}-${AWS::Region}-api'
+        MinTTL: 0
+        DefaultTTL: 0
+        MaxTTL: 15
+        ParametersInCacheKeyAndForwardedToOrigin:
+          EnableAcceptEncodingGzip: true
+          EnableAcceptEncodingBrotli: true
+          CookiesConfig: { CookieBehavior: none }
+          HeadersConfig: { HeaderBehavior: none }
+          QueryStringsConfig:
+            QueryStringBehavior: whitelist
+            QueryStrings: [limit, nick]
+
+  ApiRequest:
+    Type: AWS::CloudFront::OriginRequestPolicy
+    Properties:
+      OriginRequestPolicyConfig:
+        Name: !Sub '${AWS::StackName}-${AWS::Region}-json'
+        CookiesConfig: { CookieBehavior: none }
+        HeadersConfig:
+          HeaderBehavior: whitelist
+          Headers: [Content-Type]
+        # limit and nick are already forwarded by the cache policy.
+        QueryStringsConfig: { QueryStringBehavior: none }
+
+  GameDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        DefaultRootObject: index.html
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: Game
+            DomainName: !GetAtt GameBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt GameAccess.Id
+            S3OriginConfig: { OriginAccessIdentity: '' }
+          - Id: Api
+            DomainName: !Sub '${Leaderboard}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+        DefaultCacheBehavior:
+          TargetOriginId: Game
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # Managed-CachingOptimized
+        CacheBehaviors:
+          - PathPattern: '/api/*'
+            TargetOriginId: Api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachedMethods: [GET, HEAD]
+            CachePolicyId: !Ref ApiCache
+            OriginRequestPolicyId: !Ref ApiRequest
+            Compress: true
+
+  GameBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref GameBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource: !Sub '${GameBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${GameDistribution}'
+
+Outputs:
+  SiteUrl:
+    Value: !Sub 'https://${GameDistribution.DomainName}'
+  Bucket:
+    Value: !Ref GameBucket
+  DistributionId:
+    Value: !Ref GameDistribution
+  ScoreTable:
+    Value: !Ref Scores

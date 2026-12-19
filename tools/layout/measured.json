@@ -1,0 +1,321 @@
+{
+ "source": "gym-layout.pdf vector shapes, scaled to 240 m2 total; metres from the back-room top-left corner",
+ "main": {
+  "w": 22.86,
+  "h": 8.73,
+  "y": 4.81
+ },
+ "annex": {
+  "w": 8.44,
+  "h": 4.81
+ },
+ "annexOpening": [
+  1.88,
+  4.42
+ ],
+ "door": {
+  "wall": "right",
+  "y": [
+   6.0,
+   8.1
+  ]
+ },
+ "items": [
+  {
+   "label": "Nostolava",
+   "kind": "platform",
+   "x": 0.06,
+   "y": 4.97,
+   "w": 1.51,
+   "h": 8.36
+  },
+  {
+   "label": "ÄLÄ KULJE EDESTÄ",
+   "kind": "zone",
+   "x": 1.76,
+   "y": 5.11,
+   "w": 1.51,
+   "h": 6.89
+  },
+  {
+   "label": "Käsipainoteline 1",
+   "kind": "dumbbells",
+   "x": 8.46,
+   "y": 4.88,
+   "w": 6.15,
+   "h": 0.55
+  },
+  {
+   "label": "Käsipainoteline 2",
+   "kind": "dumbbells",
+   "x": 14.7,
+   "y": 4.87,
+   "w": 4.11,
+   "h": 0.55
+  },
+  {
+   "label": "Tasapenkki 1",
+   "kind": "flatbench",
+   "x": 8.44,
+   "y": 5.67,
+   "w": 1.82,
+   "h": 1.43
+  },
+  {
+   "label": "Tasapenkki 2",
+   "kind": "flatbench",
+   "x": 10.4,
+   "y": 5.67,
+   "w": 1.51,
+   "h": 1.43
+  },
+  {
+   "label": "Ristikkäistalja",
+   "kind": "crossover",
+   "x": 12.06,
+   "y": 5.94,
+   "w": 6.76,
+   "h": 1.2
+  },
+  {
+   "label": "Kyykkyhäkki 1",
+   "kind": "rack",
+   "x": 4.7,
+   "y": 4.88,
+   "w": 3.1,
+   "h": 1.58
+  },
+  {
+   "label": "Kyykkyhäkki 2",
+   "kind": "rack",
+   "x": 4.77,
+   "y": 7.19,
+   "w": 2.8,
+   "h": 1.94
+  },
+  {
+   "label": "Kyykkyteline 1",
+   "kind": "stand",
+   "x": 4.0,
+   "y": 9.31,
+   "w": 1.82,
+   "h": 1.04
+  },
+  {
+   "label": "Ylätalja",
+   "kind": "cable",
+   "x": 8.79,
+   "y": 7.28,
+   "w": 2.8,
+   "h": 1.43
+  },
+  {
+   "label": "Ylävetolaite",
+   "kind": "pulldown",
+   "x": 12.53,
+   "y": 7.37,
+   "w": 2.03,
+   "h": 1.26
+  },
+  {
+   "label": "Pystypunnerruslaite",
+   "kind": "shoulderpress",
+   "x": 15.5,
+   "y": 7.41,
+   "w": 2.03,
+   "h": 1.26
+  },
+  {
+   "label": "Alatalja",
+   "kind": "lowcable",
+   "x": 8.47,
+   "y": 8.8,
+   "w": 1.3,
+   "h": 1.43
+  },
+  {
+   "label": "Reidenojennuslaite",
+   "kind": "extension",
+   "x": 10.19,
+   "y": 8.88,
+   "w": 1.6,
+   "h": 1.26
+  },
+  {
+   "label": "Hack-kyykkylaite",
+   "kind": "hack",
+   "x": 12.49,
+   "y": 8.87,
+   "w": 2.34,
+   "h": 1.43
+  },
+  {
+   "label": "Jalkaprässi",
+   "kind": "press",
+   "x": 15.52,
+   "y": 8.79,
+   "w": 2.03,
+   "h": 1.58
+  },
+  {
+   "label": "Penkkipunnerrus 1",
+   "kind": "bench",
+   "x": 6.23,
+   "y": 10.22,
+   "w": 1.7,
+   "h": 1.79
+  },
+  {
+   "label": "Penkkipunnerrus 2",
+   "kind": "bench",
+   "x": 9.63,
+   "y": 11.73,
+   "w": 1.7,
+   "h": 1.79
+  },
+  {
+   "label": "Penkkipunnerrus 3",
+   "kind": "bench",
+   "x": 12.58,
+   "y": 11.73,
+   "w": 1.7,
+   "h": 1.79
+  },
+  {
+   "label": "Penkkipunnerrus 4",
+   "kind": "bench",
+   "x": 15.44,
+   "y": 11.73,
+   "w": 1.7,
+   "h": 1.79
+  },
+  {
+   "label": "Penkkipunnerrus 5",
+   "kind": "bench",
+   "x": 18.09,
+   "y": 11.72,
+   "w": 1.7,
+   "h": 1.79
+  },
+  {
+   "label": "Vinopenkki",
+   "kind": "incline",
+   "x": 21.08,
+   "y": 11.95,
+   "w": 1.6,
+   "h": 1.58
+  },
+  {
+   "label": "Varustelaatikko",
+   "kind": "box",
+   "x": 1.76,
+   "y": 12.18,
+   "w": 4.11,
+   "h": 1.2
+  },
+  {
+   "label": "Kuntopyörä 1",
+   "kind": "bike",
+   "x": 19.62,
+   "y": 4.86,
+   "w": 1.01,
+   "h": 1.58
+  },
+  {
+   "label": "Kuntopyörä 2",
+   "kind": "bike",
+   "x": 20.98,
+   "y": 4.86,
+   "w": 1.01,
+   "h": 1.58
+  },
+  {
+   "label": "Cross-trainer 2",
+   "kind": "elliptical",
+   "x": 20.42,
+   "y": 8.03,
+   "w": 2.18,
+   "h": 0.71
+  },
+  {
+   "label": "Cross-trainer 1",
+   "kind": "elliptical",
+   "x": 20.42,
+   "y": 8.8,
+   "w": 2.18,
+   "h": 0.71
+  },
+  {
+   "label": "Juoksumatto",
+   "kind": "treadmill",
+   "x": 19.8,
+   "y": 9.67,
+   "w": 2.8,
+   "h": 0.91
+  },
+  {
+   "label": "Soutulaite",
+   "kind": "rower",
+   "x": 20.34,
+   "y": 10.91,
+   "w": 2.34,
+   "h": 0.71
+  },
+  {
+   "label": "Dippiteline",
+   "kind": "dip",
+   "x": 0.15,
+   "y": 0.24,
+   "w": 1.51,
+   "h": 1.04
+  },
+  {
+   "label": "Leuanvetoteline",
+   "kind": "pullup",
+   "x": 2.08,
+   "y": 0.11,
+   "w": 2.13,
+   "h": 0.91
+  },
+  {
+   "label": "Lantionnostolaite",
+   "kind": "hipthrust",
+   "x": 0.25,
+   "y": 1.55,
+   "w": 1.51,
+   "h": 1.2
+  },
+  {
+   "label": "Puolapuut",
+   "kind": "wallbars",
+   "x": 0.08,
+   "y": 3.01,
+   "w": 1.3,
+   "h": 1.73
+  },
+  {
+   "label": "Vatsarutistuslaite",
+   "kind": "abcrunch",
+   "x": 6.05,
+   "y": 0.29,
+   "w": 2.13,
+   "h": 1.43
+  },
+  {
+   "label": "Vatsapenkki",
+   "kind": "abbench",
+   "x": 6.13,
+   "y": 1.97,
+   "w": 2.03,
+   "h": 1.43
+  },
+  {
+   "label": "Pohjelaite",
+   "kind": "calf",
+   "x": 6.25,
+   "y": 3.6,
+   "w": 1.82,
+   "h": 0.91
+  }
+ ]
+}

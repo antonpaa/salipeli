@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler",
+    "strict": true, "noEmit": true, "resolveJsonModule": true, "isolatedModules": true,
+    "skipLibCheck": true, "esModuleInterop": true, "types": ["vite/client", "node"]
+  },
+  "include": ["game", "shared", "backend", "tests", "vite.config.ts"]
+}
