@@ -58,6 +58,11 @@ export function overlay(title:string,content:string,kind=''){
   modal.innerHTML=`<section role="dialog" aria-modal="true" aria-label="${title}" class="window ${kind}">${ctl('close','close',fi.close)}<h2>${title}</h2>${content}</section>`
   modal.querySelector('button')?.focus({preventScroll:true})
 }
+/** Coach speech bubble shown before an early finish. The workout stays paused underneath. */
+export function roastCard(line:string){
+  overlay(fi.roast.title,`<div class="bubble"><b>${fi.roast.coach}</b><p>“${text(line)}”</p></div><div class="pauseActions"><button data-do="close" class="primary">${fi.roast.back}</button><button data-do="quit">${fi.roast.stay}</button></div>`,'pause roast')
+  modal.querySelector<HTMLButtonElement>('.primary')?.focus({preventScroll:true})
+}
 export function help(){
   overlay(fi.help,`<div class="scroll">${fi.tips.map(([title,body])=>`<h3>${title}</h3><p>${body}</p>`).join('')}</div>`)
 }
@@ -67,12 +72,12 @@ export async function board(nick:string){
   const {scores,label,note}=await leaderboard(), place=places(scores)
   target.innerHTML=`<h3>${label}</h3>${note?`<small>${note}</small>`:''}<div class="scroll">${scores.length?scores.map((s,i)=>`<div class="row ${s.nick.toLowerCase()===nick.toLowerCase()?'me':''}"><b>${place[i]}.</b><span>${text(s.nick)}</span><span>${fi.names[s.charId]}</span><strong>${number(s.score)}</strong></div>`).join(''):fi.empty}</div>`
 }
-export function result(c:Character,nick:string,r:Result){
+export function result(c:Character,nick:string,r:Result,roasted=false){
   document.body.className='result'
   const tier=[250,750,1750,3000].filter(n=>r.score>=n).length
-  const title=fi.titles[tier]
+  const title=roasted?fi.roast.short:fi.titles[tier]
   ui.innerHTML=`${boardBtn}${tools()}<h1 class="finish">${r.energy<=0?fi.exhausted:fi.done}</h1>
-    <section class="recap"><div class="award"><div class="medal ${c.id}"></div><h2>${title}</h2><span>“${fi.coach[tier]}”</span></div>
+    <section class="recap"><div class="award"><div class="medal ${c.id}"></div><h2>${title}</h2><span>“${roasted?fi.roast.shortCoach:fi.coach[tier]}”</span></div>
     <div class="breakdown"><h3>${text(nick)}</h3>
     ${[[fi.sets,number(r.points)],[fi.dream+(r.unbalanced?` (${fi.imbalance})`:''),'× '+number(r.multiplier)],[fi.show,number(r.show)],[fi.fines,number(-Math.abs(r.fines)||0)]].map(([k,v])=>`<div>${k}<b>${v}</b></div>`).join('')}
     <div class="total">${fi.score}<b>${number(r.score)}</b></div></div></section>
