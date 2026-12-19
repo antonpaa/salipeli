@@ -120,7 +120,7 @@ CPU profile (crossing the hall ×3, chips, crowded lift, 4×, 37.4 s, unminified
 | Slow 4G | 3407 ms | 3120 ms | 454 kB | 255 ms | 454 kB |
 | 4G | 1355 ms | 1252 ms | 454 kB | 230 ms | 454 kB |
 
-Payload of all `assets/`: 1.47 MB raw, 506 kB gzip (CDN-compressed, including unused `.woff` fallbacks). **The first workout no longer waits for a room image** because the debug room is drawn at runtime: submit → floor is 0.23 s here against ~2.2 s on the earlier build with the 663 kB WebP (finding 4). Expect that number, and the transfer size, to grow again when the final room art ships; the budget to hold is the one in finding 4.
+Payload of all `assets/`: 1.47 MB raw, 506 kB gzip (CDN-compressed, including unused `.woff` fallbacks). **The first workout no longer waits for a room image** because the debug room is drawn at runtime: submit → floor is 0.23–0.26 s here against +1.4 s (4G) to +5.4 s (Fast 3G) in the table above, with the 663 kB WebP (finding 4); total transfer is 454 kB against 1.15 MB. Expect that number, and the transfer size, to grow again when the final room art ships; the budget to hold is the one in finding 4.
 
 ### 10 consecutive workouts (start → 1-rep set → pause ▸ finish → result → again), after forced GC
 
@@ -134,7 +134,7 @@ Payload of all `assets/`: 1.47 MB raw, 506 kB gzip (CDN-compressed, including un
 | scenes on menu | 0 | 0 | 0 | |
 | live canvases | 8 | 18 | 19 | 109 |
 
-DOM nodes, listeners, textures and scenes are flat from the first replay on: **no listener, scene or DOM leak across 10 workouts** (the single canvas click listener and window/pointer listeners added by the camera are removed with the scene; flows.mjs `listenerCleanup` asserts the same). The JS heap on the menu still creeps by 0.05–0.15 MB per replay (5.97 → 6.99 MB, 4 textures and 19 canvases constant): the same slow growth as the earlier 5.53 → 6.56 MB, below 1 MB total, so not a blocker; confirm with `REPLAYS=30` on a device. Canvases created in total reached 1093 after 10 workouts (about 100 per workout), mostly short-lived and reclaimed (19 live).
+DOM nodes, listeners, textures and scenes are flat from the first replay on: **no listener, scene or DOM leak across 10 workouts** (the single canvas click listener and window/pointer listeners added by the camera are removed with the scene; flows.mjs counts net canvas click listeners across replays). The JS heap on the menu still creeps by 0.05–0.15 MB per replay (5.97 → 6.99 MB, 4 textures and 19 canvases constant): the same slow growth as the earlier 5.53 → 6.56 MB, below 1 MB total, so not a blocker; confirm with `REPLAYS=30` on a device. Canvases created in total reached 1093 after 10 workouts (about 100 per workout), mostly short-lived and reclaimed (19 live).
 
 ### Canvas / texture churn over one minute (walk across hall ×3, then chips + a hop, alternating 10 s windows)
 
