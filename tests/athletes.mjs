@@ -42,17 +42,64 @@ try{
     return [compare,all,action,lineup].map(c=>c.canvas.toDataURL().split(',')[1])
   })
   // The check alone must not replace the approved reference sheets (captures 18–31).
-  const check=process.argv.includes('--check')
-  if(!check||process.argv.includes('--sheets'))for(const [index,name] of ['18-athlete-comparison','19-full-cast','20-arm-study','29-gym-regulars'].entries()){
+  const check=process.argv.includes('--check'), idleOnly=process.argv.includes('--idle')
+  // Idle fidgets: one row per actor, columns = pose × keys 0–3 plus the 3.5 wrap frame.
+  // `--idle` writes only this sheet (plus larger per-pose review crops when REVIEW_DIR is set).
+  if(!check||idleOnly||process.argv.includes('--sheets')){
+    const idle=await page.evaluate(async(review)=>{
+      const {body}=await import('/game/art/athlete.ts')
+      const {idlePoses}=await import('/game/art/sprites/pose.ts')
+      const cast=['make','jonna','tuula','tiina','kalle','lifter','fan','phone','mirror','pena']
+      const poses=idlePoses.filter(p=>p!=='flex'), frames=[0,1,2,3,3.5]
+      const cw=96, ch=81, top=34, left=8
+      const cv=document.createElement('canvas');cv.width=left+poses.length*frames.length*cw;cv.height=top+cast.length*ch
+      const c=cv.getContext('2d');c.fillStyle='#f4efe6';c.fillRect(0,0,cv.width,cv.height)
+      await document.fonts.ready
+      c.fillStyle='#28272c';c.font='bold 17px Barlow Condensed, sans-serif'
+      poses.forEach((pose,p)=>{
+        const x=left+p*frames.length*cw
+        if(p%2){c.fillStyle='#ebe4d8';c.fillRect(x,top,frames.length*cw,cast.length*ch);c.fillStyle='#28272c'}
+        c.fillText(pose.toUpperCase(),x+6,22)
+      })
+      cast.forEach((id,row)=>poses.forEach((pose,p)=>frames.forEach((frame,k)=>{
+        const img=body(id,pose,frame,row%4===3?2:0)
+        c.drawImage(img,left+(p*frames.length+k)*cw,top+row*ch,cw,ch);img.width=0
+      })))
+      const out={sheet:cv.toDataURL().split(',')[1],review:[]}
+      if(review){
+        // Full-resolution review: per pose, five actors per image, frames 0–3 and 3.5.
+        const only=review.poses?review.poses.split(','):poses
+        const groups=review.ids?[review.ids.split(',')]:[cast.slice(0,5),cast.slice(5)], res=review.res||2
+        const keys=review.frames?review.frames.split(',').map(Number):frames
+        for(const pose of only)for(const [half,ids] of groups.entries()){
+          const rv=document.createElement('canvas');rv.width=keys.length*128*res;rv.height=ids.length*108*res
+          const r=rv.getContext('2d');r.fillStyle='#f4efe6';r.fillRect(0,0,rv.width,rv.height)
+          ids.forEach((id,row)=>keys.forEach((frame,k)=>{
+            const img=body(id,pose,frame,review.fatigue??(row===3?2:0),res)
+            r.drawImage(img,k*128*res,row*108*res);img.width=0
+          }))
+          out.review.push([`${pose}-${half}`,rv.toDataURL().split(',')[1]])
+        }
+      }
+      return out
+    },process.env.REVIEW_DIR?{poses:process.env.REVIEW_POSES,ids:process.env.REVIEW_IDS,res:+(process.env.REVIEW_RES||0),frames:process.env.REVIEW_FRAMES,fatigue:process.env.REVIEW_FATIGUE?+process.env.REVIEW_FATIGUE:undefined}:null)
+    await writeFile('captures/41-idle-poses.png',Buffer.from(idle.sheet,'base64'))
+    if(process.env.REVIEW_DIR){
+      await mkdir(process.env.REVIEW_DIR,{recursive:true})
+      for(const [name,data] of idle.review)await writeFile(`${process.env.REVIEW_DIR}/${name}.png`,Buffer.from(data,'base64'))
+    }
+  }
+  if(!idleOnly&&(!check||process.argv.includes('--sheets')))for(const [index,name] of ['18-athlete-comparison','19-full-cast','20-arm-study','29-gym-regulars'].entries()){
     await writeFile(`captures/${name}.png`,Buffer.from(sheets[index],'base64'))
   }
   if(check){
     const result=await page.evaluate(async()=>{
       const {body}=await import('/game/art/athlete.ts')
+      const {idlePoses}=await import('/game/art/sprites/pose.ts')
       const canvas=document.createElement('canvas');canvas.width=256;canvas.height=216
       const ctx=canvas.getContext('2d',{willReadFrequently:true})
       let count=0;const clipped=[]
-      const poses=['idle','walk','flex','roar','phone','shake','down','squat','deadlift','snatch','jerk','bench','press','extension','curl','overhead','raise','row','twist','crunch']
+      const poses=['idle','walk','flex','roar','phone','shake','down','squat','deadlift','snatch','jerk','bench','press','extension','curl','overhead','raise','row','twist','crunch',...idlePoses.filter(p=>p!=='flex')]
       for(const id of ['make','jonna','tuula','tiina','kalle','lifter','fan','phone','mirror','pena']){
         for(const pose of poses)for(let frame=0;frame<4;frame+=.5)for(const fatigue of [0,1,2,3]){
           const img=body(id,pose,frame,fatigue)

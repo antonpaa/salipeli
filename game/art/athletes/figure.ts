@@ -8,6 +8,12 @@ type Figure = {
 }
 const ink='#372730', paper='#fff1ce', ivory='#fff9ea', gold='#ffbd49'
 const offset=([x,y]:Point,u:number,v:number):Point=>[x+u,y+v]
+// Idle poses: which hands (near, far) are open rather than gripping a prop or clenched.
+const openHand:Record<string,[boolean,boolean]>={
+  scroll:[false,false],'stretch-reach':[false,false],'stretch-quad':[false,true],'stretch-arm':[true,false],
+  'stretch-side':[true,true],'pose-double':[false,false],'pose-lat':[false,false],drink:[true,false],
+  watch:[true,true],recover:[true,true],chat:[true,true],wipe:[true,true],
+}
 const distance=([x,y]:Point,[u,v]:Point)=>Math.hypot(x-u,y-v)
 const angle=([x,y]:Point,[u,v]:Point)=>Math.atan2(x-u,v-y)
 
@@ -25,7 +31,7 @@ export function illustrate({c,id,pose,frame,bulk,skin,shirt,arms,legs,shoulder,c
   const leggings=jonna||fan||kalle||phone
   const runner=tiina||jonna||id==='tuula'
   const built=make||lifter||id==='mirror'
-  const flex=pose==='flex'||pose==='curl'&&Math.cos(frame*Math.PI/2)<-.5
+  const flex=pose==='flex'||pose==='pose-double'||pose==='pose-lat'||pose==='curl'&&Math.cos(frame*Math.PI/2)<-.5
   const down=pose==='down', walking=pose==='walk'
   const side=(i:number)=>i?1:-1
   const rim=(i:number)=>i?flesh:glow
@@ -52,9 +58,12 @@ export function illustrate({c,id,pose,frame,bulk,skin,shirt,arms,legs,shoulder,c
 
   function shoe(i:number,heel:Point,shin:number){
     const lift=walking?Math.max(0,100-heel[1]):0
-    const rotate=pose==='press'?-.85:pose==='extension'?shin*.7:down||pose==='crunch'?-.25:lift*.034
+    // A foot held behind the seat points its toes up along the shin, sole away from the body.
+    const held=pose==='stretch-quad'&&!i
+    const [k]=legs[i]
+    const rotate=held?Math.atan2(heel[1]-k[1],heel[0]-k[0]):pose==='press'?-.85:pose==='extension'?shin*.7:down||pose==='crunch'?-.25:lift*.034
     const scale=make||lifter?.85:jonna?.67:.72
-    place(heel,rotate,(down||pose==='crunch'?-1:1)*scale,scale,()=>{
+    place(heel,rotate,(down||pose==='crunch'?-1:1)*scale,(held?-1:1)*scale,()=>{
       shape('M-3.3 -2.9 L-.8 -1.9 Q1.3 -1.7 2.8 -3.3 L4.1 -2 L5.8 -.4 L10 1.3 L11.1 3.6 L10 5.1 L5 5.7 L1 5.1 L-3.2 5 L-4.1 3.2Z',i?'#a19b9a':paper,1.7)
       paint('M-3 -2.6 L-.2 -1.3 L1 1 L6.2 -.1 L9.8 1.4 L5.4 2.3 L2.7 3.1 L-.7 2.5 L-3.6 2.6Z',cloth)
       paint('M-3.4 .1 L-.2 .9 L1.9 2.8 L-3.6 2.6Z M2.3 -1.8 L3.1 -3 L6 .2 L3.4 1Z',fold)
@@ -120,7 +129,8 @@ export function illustrate({c,id,pose,frame,bulk,skin,shirt,arms,legs,shoulder,c
     shoe(i,ankle,angle(knee,ankle))
   }
 
-  function arm(i:number){
+  /** `defer` returns the forearm painter, for a forearm that crosses in front of the torso. */
+  function arm(i:number,defer=false){
     const start=shoulder(i),[e,h]=arms[i]
     const w=(make?1.48:lifter?1.24:jonna?.62:tiina?.76:runner?.78:jacket?.92:.99)*(i?-1:1)
     // Elbow radius in world units, independent of forearm foreshortening.
@@ -181,15 +191,16 @@ export function illustrate({c,id,pose,frame,bulk,skin,shirt,arms,legs,shoulder,c
         line('M-1.8 11.3 L.4 11.9 L2 11.6',tiina?gold:ivory,.73)
       }
     })
-    if(fan&&pose==='idle')return forearmPaint
+    if(defer||fan&&pose==='idle')return forearmPaint
     forearmPaint()
   }
 
   function grip(i:number){
     const [elbow,h]=arms[i]
-    const relaxed=(pose==='idle'||walking||down||pose==='shake'&&!i)&&!(id==='pena'&&i)&&!fan
+    const open=openHand[pose]
+    const relaxed=open!==undefined?open[i]:(pose==='idle'||walking||down||pose==='shake'&&!i)&&!(id==='pena'&&i)&&!fan
     const size=make?1.16:lifter?1.05:runner?.78:.91
-    const turn=relaxed ? angle(elbow,h)+side(i)*.08 : pose==='phone' ? -.35 : 0
+    const turn=relaxed ? angle(elbow,h)+side(i)*.08 : pose==='phone'||pose==='scroll' ? -.35 : 0
     place(h,turn,i?-size:size,size,()=>{
       if(relaxed){
         shape('M-1.8 -1.3 L1.7 -1.2 L3.1 .6 L3.5 2.4 L2.3 2.1 L2 3.9 L.8 5.5 L-.6 5 L-1.4 4.8 L-2.5 3.2 L-2.7 .7Z',skinBase(i),1.34)

@@ -93,6 +93,8 @@ Plan and implications: [docs/layout-plan.md](docs/layout-plan.md). Measured plan
 | L4 ~10 NPCs, area routines, chat pairs, player fidgets | after L1+L3 | crowd.ts, casting |
 | L5 pacing with real paths, viewer/score re-tune, captures | after L4 | tools/pacing.ts, tests |
 | L6 optional ~7 new exercises + backend redeploy | owner gate | shared/, backend |
+| L7 rare events (stuck bench, vomit + cleaning, smelling salts, Herwannan Hauiskääntö club, spotting) | after L5; rules v2 | see [docs/backlog.md](docs/backlog.md) |
+| L8 early-exit roast after a single set | after L1, client only | view/hud, fi.json |
 
 ## Contracts to preserve
 
