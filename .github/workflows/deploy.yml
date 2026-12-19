@@ -44,7 +44,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Build
-        run: npm run build --workspace game
+        run: npm run build
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
@@ -54,7 +54,7 @@ jobs:
           BUCKET: ${{ vars.S3_BUCKET }}
         run: |
           set -euo pipefail
-          DIST=game/dist
+          DIST=dist
           test -f "$DIST/index.html"
           # Hashed files (Vite): long cache lifetime
           if [ -d "$DIST/assets" ]; then
@@ -87,7 +87,7 @@ jobs:
             echo "has=true" >> "$GITHUB_OUTPUT"
           else
             echo "has=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::backend/src/*.ts puuttuu, backend-deploy ohitetaan"
+            echo "::notice::backend/src/*.ts files are missing; skipping backend deployment"
           fi
       - uses: actions/setup-node@v4
         if: steps.chk.outputs.has == 'true'
@@ -121,5 +121,5 @@ jobs:
             aws lambda update-function-code --function-name "salipeli-$f" \
               --zip-file "fileb://build/$f.zip" >/dev/null
             aws lambda wait function-updated --function-name "salipeli-$f"
-            echo "salipeli-$f päivitetty"
+            echo "salipeli-$f updated"
           done
