@@ -4,6 +4,8 @@ import nordic from './art/nordic.webp'
 import emptyBars from './art/empty-bars.webp'
 import { project, object, type Point } from './floor'
 import b from '../shared/balance.json'
+// --- L2 seam: 240 m² room (game/room.ts) owns stances for gym-240.json stations. ---
+import { isRoomStation, stance as roomStance } from './room'
 
 export const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
 // The static light pass and the same view with resting barbells cleared.
@@ -17,9 +19,10 @@ const patches: Record<string,number[]>={platform:[425,117,120,76],rack:[261,115,
 /** Body offset (logical px from the station anchor) and facing on the baked machine.
  * Measured on nordic.webp so seats, pads, rails and pulleys meet hips, feet and hands.
  * The foot ring stays on the anchor; only the body moves onto the machine. */
-export type Stance={dx:number;dy:number;left?:boolean}
+export type Stance={dx:number;dy:number;left?:boolean;depth?:number}
 const seated: Record<string,Stance>={bench:{dx:-39,dy:15,left:false},press:{dx:-11,dy:3,left:false},cable:{dx:4,dy:11,left:false},extension:{dx:-13,dy:-12,left:true}}
 export function stance(pose:string,station:string):Stance|undefined{
+  if(isRoomStation(station))return roomStance(pose,station) // L2 seam: new map, keyed by kind/model/front
   if(pose==='phone')return seated[station]
   switch(pose){
     case 'bench':return {dx:-32,dy:16,left:true}
@@ -184,7 +187,7 @@ export class Stage {
       }
     }
     const jitter=!reduced&&fatigue===3?Math.round(Math.sin(now/31)*1.7):0
-    sprite.setTexture(key).setPosition(Math.round(at.x)+jitter,Math.round(at.y)+baseline).setFlipX(left).setDepth(player?555:project(pos).y)
+    sprite.setTexture(key).setPosition(Math.round(at.x)+jitter,Math.round(at.y)+baseline).setFlipX(left).setDepth((player?555:project(pos).y)+(s?.depth??0)) // L2 seam: depth bias on a machine
   }
   say(id:string,pos:Point,msg:string,color='#fff6d9',size=20,hold=1450){
     this.bubbles.get(id)?.destroy()
