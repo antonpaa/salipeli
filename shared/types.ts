@@ -1,0 +1,19 @@
+export const ids = ['make','jonna','tuula','tiina','kalle'] as const
+export type Id = typeof ids[number]
+export type Character = { id: Id; L: number; V: number; T: number }
+export const characters: Character[] = [
+  {id:'make',L:2,V:9,T:4}, {id:'jonna',L:8,V:2,T:5}, {id:'tuula',L:5,V:5,T:5},
+  {id:'tiina',L:4,V:4,T:7}, {id:'kalle',L:6,V:3,T:6}
+]
+export const groups = ['legs','push','pull','core'] as const
+export type Group = typeof groups[number]
+export type Exercise = {id:string; station:string; groups:Group[]; base:number; mobility:number; c:number; k:number; s:number}
+// Time is active milliseconds from the start; a lift's `at` is the start of the set.
+export type Lift = {kind:'lift'; at:number; exercise:string; kg:number; reps:number; success:boolean; viewers:number}
+export type Action = Lift | {kind:'roar'|'shake'|'cross'|'plate'; at:number}
+export type Result = {
+  score:number; energy:number; points:number; show:number; fines:number; multiplier:number;
+  coverage:Record<Group,number>; unbalanced:boolean; boost:number; expires:number
+}
+export type Entry = {nick:string; charId:Id; score:number; ts:number}
+export type Submission = {nick:string; charId:Id; score:number; sets:Action[]; token:string; version:1}

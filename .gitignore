@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.aws-sam/
+.env*
+!.env.example
+.DS_Store
+coverage/
+
+# Local review screenshots (regenerate with tests/capture.mjs, tests/stations.mjs)
+captures/
+.claude/settings.local.json
+.claude/worktrees/

@@ -1,0 +1,2024 @@
+{
+ "type": "map",
+ "orientation": "isometric",
+ "renderorder": "right-down",
+ "version": "1.10",
+ "tiledversion": "1.11.0",
+ "infinite": false,
+ "tilewidth": 64,
+ "tileheight": 32,
+ "width": 30,
+ "height": 18,
+ "tilesets": [],
+ "nextobjectid": 93,
+ "nextlayerid": 2,
+ "properties": [
+  {
+   "name": "metresPerTile",
+   "type": "float",
+   "value": 0.762
+  },
+  {
+   "name": "source",
+   "type": "string",
+   "value": "gym-layout.pdf via tools/layout.mjs"
+  }
+ ],
+ "layers": [
+  {
+   "id": 1,
+   "type": "objectgroup",
+   "name": "Floor",
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0,
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 1,
+     "name": "room",
+     "type": "room",
+     "x": 0,
+     "y": 0,
+     "rotation": 0,
+     "visible": true,
+     "polygon": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 352,
+       "y": 0
+      },
+      {
+       "x": 352,
+       "y": 192
+      },
+      {
+       "x": 960,
+       "y": 192
+      },
+      {
+       "x": 960,
+       "y": 576
+      },
+      {
+       "x": 0,
+       "y": 576
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "name": "glass",
+     "type": "wall",
+     "x": 0,
+     "y": 0,
+     "rotation": 0,
+     "visible": true,
+     "polyline": [
+      {
+       "x": 0,
+       "y": 192
+      },
+      {
+       "x": 64,
+       "y": 192
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "name": "glass",
+     "type": "wall",
+     "x": 0,
+     "y": 0,
+     "rotation": 0,
+     "visible": true,
+     "polyline": [
+      {
+       "x": 192,
+       "y": 192
+      },
+      {
+       "x": 352,
+       "y": 192
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "name": "door",
+     "type": "door",
+     "x": 0,
+     "y": 0,
+     "rotation": 0,
+     "visible": true,
+     "polyline": [
+      {
+       "x": 960,
+       "y": 256
+      },
+      {
+       "x": 960,
+       "y": 352
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "name": "start",
+     "type": "spawn",
+     "point": true,
+     "x": 928,
+     "y": 288,
+     "rotation": 0,
+     "visible": true,
+     "properties": []
+    },
+    {
+     "id": 6,
+     "name": "platform",
+     "type": "equipment",
+     "x": 0,
+     "y": 192,
+     "width": 64,
+     "height": 384,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "platform"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Nostolava"
+      }
+     ]
+    },
+    {
+     "id": 7,
+     "name": "dumbbells-1",
+     "type": "equipment",
+     "x": 352,
+     "y": 192,
+     "width": 256,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "dumbbells"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Käsipainoteline 1"
+      }
+     ]
+    },
+    {
+     "id": 8,
+     "name": "dumbbells-2",
+     "type": "equipment",
+     "x": 608,
+     "y": 192,
+     "width": 192,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "dumbbells"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Käsipainoteline 2"
+      }
+     ]
+    },
+    {
+     "id": 9,
+     "name": "flatbench-1",
+     "type": "equipment",
+     "x": 352,
+     "y": 224,
+     "width": 64,
+     "height": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "flatbench"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Tasapenkki 1"
+      }
+     ]
+    },
+    {
+     "id": 10,
+     "name": "flatbench-2",
+     "type": "equipment",
+     "x": 448,
+     "y": 224,
+     "width": 64,
+     "height": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "flatbench"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Tasapenkki 2"
+      }
+     ]
+    },
+    {
+     "id": 11,
+     "name": "cable-cross",
+     "type": "equipment",
+     "x": 512,
+     "y": 256,
+     "width": 288,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "cable"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Ristikkäistalja"
+      }
+     ]
+    },
+    {
+     "id": 12,
+     "name": "rack-1",
+     "type": "equipment",
+     "x": 192,
+     "y": 192,
+     "width": 128,
+     "height": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "rack"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Kyykkyhäkki 1"
+      }
+     ]
+    },
+    {
+     "id": 13,
+     "name": "rack-2",
+     "type": "equipment",
+     "x": 192,
+     "y": 288,
+     "width": 128,
+     "height": 96,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "rack"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Kyykkyhäkki 2"
+      }
+     ]
+    },
+    {
+     "id": 14,
+     "name": "rack-3",
+     "type": "equipment",
+     "x": 160,
+     "y": 384,
+     "width": 96,
+     "height": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "rack"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Kyykkyteline 1"
+      }
+     ]
+    },
+    {
+     "id": 15,
+     "name": "cable-high",
+     "type": "equipment",
+     "x": 384,
+     "y": 288,
+     "width": 96,
+     "height": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "cable"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Ylätalja"
+      }
+     ]
+    },
+    {
+     "id": 16,
+     "name": "pulldown",
+     "type": "equipment",
+     "x": 512,
+     "y": 320,
+     "width": 96,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "pulldown"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Ylävetolaite"
+      }
+     ]
+    },
+    {
+     "id": 17,
+     "name": "shoulderpress",
+     "type": "equipment",
+     "x": 640,
+     "y": 320,
+     "width": 96,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "shoulderpress"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Pystypunnerruslaite"
+      }
+     ]
+    },
+    {
+     "id": 18,
+     "name": "cable-low",
+     "type": "equipment",
+     "x": 352,
+     "y": 352,
+     "width": 64,
+     "height": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "cable"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Alatalja"
+      }
+     ]
+    },
+    {
+     "id": 19,
+     "name": "extension-1",
+     "type": "equipment",
+     "x": 416,
+     "y": 384,
+     "width": 64,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "extension"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Reidenojennuslaite"
+      }
+     ]
+    },
+    {
+     "id": 20,
+     "name": "press-hack",
+     "type": "equipment",
+     "x": 512,
+     "y": 384,
+     "width": 96,
+     "height": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "press"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Hack-kyykkylaite"
+      }
+     ]
+    },
+    {
+     "id": 21,
+     "name": "press-1",
+     "type": "equipment",
+     "x": 640,
+     "y": 352,
+     "width": 96,
+     "height": 96,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "press"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Jalkaprässi"
+      }
+     ]
+    },
+    {
+     "id": 22,
+     "name": "bench-1",
+     "type": "equipment",
+     "x": 256,
+     "y": 416,
+     "width": 64,
+     "height": 96,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "bench"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Penkkipunnerrus 1"
+      }
+     ]
+    },
+    {
+     "id": 23,
+     "name": "bench-2",
+     "type": "equipment",
+     "x": 416,
+     "y": 512,
+     "width": 64,
+     "height": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "bench"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Penkkipunnerrus 2"
+      }
+     ]
+    },
+    {
+     "id": 24,
+     "name": "bench-3",
+     "type": "equipment",
+     "x": 544,
+     "y": 512,
+     "width": 64,
+     "height": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "bench"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Penkkipunnerrus 3"
+      }
+     ]
+    },
+    {
+     "id": 25,
+     "name": "bench-4",
+     "type": "equipment",
+     "x": 640,
+     "y": 512,
+     "width": 64,
+     "height": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "bench"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Penkkipunnerrus 4"
+      }
+     ]
+    },
+    {
+     "id": 26,
+     "name": "bench-5",
+     "type": "equipment",
+     "x": 768,
+     "y": 480,
+     "width": 64,
+     "height": 96,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "bench"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Penkkipunnerrus 5"
+      }
+     ]
+    },
+    {
+     "id": 27,
+     "name": "bench-incline",
+     "type": "equipment",
+     "x": 896,
+     "y": 512,
+     "width": 64,
+     "height": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "bench"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Vinopenkki"
+      }
+     ]
+    },
+    {
+     "id": 28,
+     "name": "box",
+     "type": "scenery",
+     "x": 64,
+     "y": 512,
+     "width": 192,
+     "height": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "box"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Varustelaatikko"
+      }
+     ]
+    },
+    {
+     "id": 29,
+     "name": "bike-1",
+     "type": "equipment",
+     "x": 832,
+     "y": 192,
+     "width": 32,
+     "height": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "bike"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Kuntopyörä 1"
+      }
+     ]
+    },
+    {
+     "id": 30,
+     "name": "bike-2",
+     "type": "equipment",
+     "x": 896,
+     "y": 192,
+     "width": 32,
+     "height": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "bike"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Kuntopyörä 2"
+      }
+     ]
+    },
+    {
+     "id": 31,
+     "name": "elliptical-2",
+     "type": "equipment",
+     "x": 864,
+     "y": 320,
+     "width": 96,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "elliptical"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Cross-trainer 2"
+      }
+     ]
+    },
+    {
+     "id": 32,
+     "name": "elliptical-1",
+     "type": "equipment",
+     "x": 864,
+     "y": 352,
+     "width": 96,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "elliptical"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Cross-trainer 1"
+      }
+     ]
+    },
+    {
+     "id": 33,
+     "name": "treadmill",
+     "type": "equipment",
+     "x": 832,
+     "y": 416,
+     "width": 128,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "treadmill"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Juoksumatto"
+      }
+     ]
+    },
+    {
+     "id": 34,
+     "name": "rower",
+     "type": "equipment",
+     "x": 864,
+     "y": 448,
+     "width": 96,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "rower"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Soutulaite"
+      }
+     ]
+    },
+    {
+     "id": 35,
+     "name": "dip",
+     "type": "equipment",
+     "x": 0,
+     "y": 0,
+     "width": 64,
+     "height": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "dip"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Dippiteline"
+      }
+     ]
+    },
+    {
+     "id": 36,
+     "name": "pullup",
+     "type": "equipment",
+     "x": 96,
+     "y": 0,
+     "width": 96,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "pullup"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Leuanvetoteline"
+      }
+     ]
+    },
+    {
+     "id": 37,
+     "name": "hipthrust",
+     "type": "equipment",
+     "x": 0,
+     "y": 64,
+     "width": 64,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "hipthrust"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Lantionnostolaite"
+      }
+     ]
+    },
+    {
+     "id": 38,
+     "name": "wallbars",
+     "type": "equipment",
+     "x": 0,
+     "y": 128,
+     "width": 64,
+     "height": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "wallbars"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Puolapuut"
+      }
+     ]
+    },
+    {
+     "id": 39,
+     "name": "abcrunch",
+     "type": "equipment",
+     "x": 256,
+     "y": 0,
+     "width": 96,
+     "height": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "abcrunch"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Vatsarutistuslaite"
+      }
+     ]
+    },
+    {
+     "id": 40,
+     "name": "abbench",
+     "type": "equipment",
+     "x": 256,
+     "y": 64,
+     "width": 96,
+     "height": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "abbench"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Vatsapenkki"
+      }
+     ]
+    },
+    {
+     "id": 41,
+     "name": "calf",
+     "type": "equipment",
+     "x": 256,
+     "y": 128,
+     "width": 96,
+     "height": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "calf"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Pohjelaite"
+      }
+     ]
+    },
+    {
+     "id": 42,
+     "name": "bar",
+     "type": "equipment",
+     "x": 768,
+     "y": 352,
+     "width": 64,
+     "height": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "bar"
+      },
+      {
+       "name": "label",
+       "type": "string",
+       "value": "Proteiinibaari"
+      }
+     ]
+    },
+    {
+     "id": 43,
+     "name": "strip",
+     "type": "paint",
+     "x": 64,
+     "y": 192,
+     "width": 64,
+     "height": 320,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "label",
+       "type": "string",
+       "value": "ÄLÄ KULJE EDESTÄ"
+      }
+     ]
+    },
+    {
+     "id": 44,
+     "name": "mirror",
+     "type": "mirror",
+     "x": 352,
+     "y": 192,
+     "width": 448,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "properties": []
+    },
+    {
+     "id": 45,
+     "name": "mirror",
+     "type": "prop",
+     "point": true,
+     "x": 608,
+     "y": 224,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "front",
+       "type": "string",
+       "value": "n"
+      }
+     ]
+    },
+    {
+     "id": 46,
+     "name": "dumbbells-1",
+     "type": "station",
+     "point": true,
+     "x": 512,
+     "y": 224,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "dumbbells"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "s"
+      },
+      {
+       "name": "through",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 47,
+     "name": "dumbbells-2",
+     "type": "station",
+     "point": true,
+     "x": 672,
+     "y": 224,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "dumbbells"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "s"
+      },
+      {
+       "name": "through",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 48,
+     "name": "flatbench-1",
+     "type": "use",
+     "point": true,
+     "x": 352,
+     "y": 224,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "flatbench"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "w"
+      }
+     ]
+    },
+    {
+     "id": 49,
+     "name": "flatbench-2",
+     "type": "use",
+     "point": true,
+     "x": 480,
+     "y": 224,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "flatbench"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "e"
+      }
+     ]
+    },
+    {
+     "id": 50,
+     "name": "cable-cross",
+     "type": "station",
+     "point": true,
+     "x": 640,
+     "y": 256,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "cable"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "s"
+      }
+     ]
+    },
+    {
+     "id": 51,
+     "name": "rack-1",
+     "type": "station",
+     "point": true,
+     "x": 224,
+     "y": 224,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "rack"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "s"
+      }
+     ]
+    },
+    {
+     "id": 52,
+     "name": "rack-2",
+     "type": "station",
+     "point": true,
+     "x": 224,
+     "y": 288,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "rack"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "n"
+      }
+     ]
+    },
+    {
+     "id": 53,
+     "name": "rack-3",
+     "type": "station",
+     "point": true,
+     "x": 192,
+     "y": 416,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "rack"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "s"
+      }
+     ]
+    },
+    {
+     "id": 54,
+     "name": "cable-high",
+     "type": "station",
+     "point": true,
+     "x": 416,
+     "y": 320,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "cable"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "s"
+      }
+     ]
+    },
+    {
+     "id": 55,
+     "name": "pulldown",
+     "type": "use",
+     "point": true,
+     "x": 544,
+     "y": 320,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "pulldown"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "n"
+      }
+     ]
+    },
+    {
+     "id": 56,
+     "name": "shoulderpress",
+     "type": "use",
+     "point": true,
+     "x": 672,
+     "y": 320,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "shoulderpress"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "n"
+      }
+     ]
+    },
+    {
+     "id": 57,
+     "name": "cable-low",
+     "type": "station",
+     "point": true,
+     "x": 352,
+     "y": 384,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "cable"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "s"
+      }
+     ]
+    },
+    {
+     "id": 58,
+     "name": "extension-1",
+     "type": "station",
+     "point": true,
+     "x": 416,
+     "y": 384,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "extension"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "n"
+      }
+     ]
+    },
+    {
+     "id": 59,
+     "name": "press-hack",
+     "type": "station",
+     "point": true,
+     "x": 544,
+     "y": 384,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "press"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "n"
+      }
+     ]
+    },
+    {
+     "id": 60,
+     "name": "press-1",
+     "type": "station",
+     "point": true,
+     "x": 672,
+     "y": 416,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "press"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "s"
+      }
+     ]
+    },
+    {
+     "id": 61,
+     "name": "bench-1",
+     "type": "station",
+     "point": true,
+     "x": 288,
+     "y": 448,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "bench"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "e"
+      }
+     ]
+    },
+    {
+     "id": 62,
+     "name": "bench-2",
+     "type": "station",
+     "point": true,
+     "x": 416,
+     "y": 512,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "bench"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "n"
+      }
+     ]
+    },
+    {
+     "id": 63,
+     "name": "bench-3",
+     "type": "station",
+     "point": true,
+     "x": 544,
+     "y": 512,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "bench"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "n"
+      }
+     ]
+    },
+    {
+     "id": 64,
+     "name": "bench-4",
+     "type": "station",
+     "point": true,
+     "x": 640,
+     "y": 512,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "bench"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "n"
+      }
+     ]
+    },
+    {
+     "id": 65,
+     "name": "bench-5",
+     "type": "station",
+     "point": true,
+     "x": 768,
+     "y": 480,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "bench"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "n"
+      }
+     ]
+    },
+    {
+     "id": 66,
+     "name": "bench-incline",
+     "type": "station",
+     "point": true,
+     "x": 896,
+     "y": 512,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "bench"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "n"
+      }
+     ]
+    },
+    {
+     "id": 67,
+     "name": "bike-1",
+     "type": "use",
+     "point": true,
+     "x": 832,
+     "y": 192,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "bike"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "w"
+      }
+     ]
+    },
+    {
+     "id": 68,
+     "name": "bike-2",
+     "type": "use",
+     "point": true,
+     "x": 896,
+     "y": 192,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "bike"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "w"
+      }
+     ]
+    },
+    {
+     "id": 69,
+     "name": "elliptical-2",
+     "type": "use",
+     "point": true,
+     "x": 896,
+     "y": 320,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "elliptical"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "n"
+      }
+     ]
+    },
+    {
+     "id": 70,
+     "name": "elliptical-1",
+     "type": "use",
+     "point": true,
+     "x": 896,
+     "y": 352,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "elliptical"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "s"
+      }
+     ]
+    },
+    {
+     "id": 71,
+     "name": "treadmill",
+     "type": "use",
+     "point": true,
+     "x": 864,
+     "y": 416,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "treadmill"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "n"
+      }
+     ]
+    },
+    {
+     "id": 72,
+     "name": "rower",
+     "type": "use",
+     "point": true,
+     "x": 896,
+     "y": 448,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "rower"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "s"
+      }
+     ]
+    },
+    {
+     "id": 73,
+     "name": "dip",
+     "type": "use",
+     "point": true,
+     "x": 32,
+     "y": 0,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "dip"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "e"
+      }
+     ]
+    },
+    {
+     "id": 74,
+     "name": "pullup",
+     "type": "use",
+     "point": true,
+     "x": 128,
+     "y": 0,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "pullup"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "s"
+      }
+     ]
+    },
+    {
+     "id": 75,
+     "name": "hipthrust",
+     "type": "use",
+     "point": true,
+     "x": 0,
+     "y": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "hipthrust"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "s"
+      }
+     ]
+    },
+    {
+     "id": 76,
+     "name": "wallbars",
+     "type": "use",
+     "point": true,
+     "x": 64,
+     "y": 128,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "wallbars"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "e"
+      },
+      {
+       "name": "through",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 77,
+     "name": "abcrunch",
+     "type": "use",
+     "point": true,
+     "x": 256,
+     "y": 0,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "abcrunch"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "w"
+      }
+     ]
+    },
+    {
+     "id": 78,
+     "name": "abbench",
+     "type": "use",
+     "point": true,
+     "x": 256,
+     "y": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "abbench"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "w"
+      }
+     ]
+    },
+    {
+     "id": 79,
+     "name": "calf",
+     "type": "use",
+     "point": true,
+     "x": 256,
+     "y": 128,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "calf"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "w"
+      }
+     ]
+    },
+    {
+     "id": 80,
+     "name": "bar",
+     "type": "station",
+     "point": true,
+     "x": 768,
+     "y": 320,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "bar"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "n"
+      },
+      {
+       "name": "through",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 81,
+     "name": "platform-1",
+     "type": "station",
+     "point": true,
+     "x": 32,
+     "y": 256,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "platform"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "e"
+      }
+     ]
+    },
+    {
+     "id": 82,
+     "name": "platform-2",
+     "type": "station",
+     "point": true,
+     "x": 32,
+     "y": 352,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "platform"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "e"
+      }
+     ]
+    },
+    {
+     "id": 83,
+     "name": "platform-3",
+     "type": "station",
+     "point": true,
+     "x": 32,
+     "y": 448,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "platform"
+      },
+      {
+       "name": "front",
+       "type": "string",
+       "value": "e"
+      }
+     ]
+    },
+    {
+     "id": 84,
+     "name": "zone-1",
+     "type": "hazard",
+     "x": 64,
+     "y": 224,
+     "width": 64,
+     "height": 96,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "lane",
+       "type": "string",
+       "value": "platform-1"
+      }
+     ]
+    },
+    {
+     "id": 85,
+     "name": "zone-2",
+     "type": "hazard",
+     "x": 64,
+     "y": 320,
+     "width": 64,
+     "height": 96,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "lane",
+       "type": "string",
+       "value": "platform-2"
+      }
+     ]
+    },
+    {
+     "id": 86,
+     "name": "zone-3",
+     "type": "hazard",
+     "x": 64,
+     "y": 416,
+     "width": 64,
+     "height": 96,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "lane",
+       "type": "string",
+       "value": "platform-3"
+      }
+     ]
+    },
+    {
+     "id": 87,
+     "name": "backroom",
+     "type": "area",
+     "x": 0,
+     "y": 0,
+     "width": 352,
+     "height": 192,
+     "rotation": 0,
+     "visible": true,
+     "properties": []
+    },
+    {
+     "id": 88,
+     "name": "lifting",
+     "type": "area",
+     "x": 0,
+     "y": 192,
+     "width": 256,
+     "height": 384,
+     "rotation": 0,
+     "visible": true,
+     "properties": []
+    },
+    {
+     "id": 89,
+     "name": "weights",
+     "type": "area",
+     "x": 256,
+     "y": 192,
+     "width": 544,
+     "height": 128,
+     "rotation": 0,
+     "visible": true,
+     "properties": []
+    },
+    {
+     "id": 90,
+     "name": "machines",
+     "type": "area",
+     "x": 256,
+     "y": 320,
+     "width": 480,
+     "height": 128,
+     "rotation": 0,
+     "visible": true,
+     "properties": []
+    },
+    {
+     "id": 91,
+     "name": "benches",
+     "type": "area",
+     "x": 256,
+     "y": 448,
+     "width": 544,
+     "height": 128,
+     "rotation": 0,
+     "visible": true,
+     "properties": []
+    },
+    {
+     "id": 92,
+     "name": "cardio",
+     "type": "area",
+     "x": 736,
+     "y": 192,
+     "width": 224,
+     "height": 384,
+     "rotation": 0,
+     "visible": true,
+     "properties": []
+    }
+   ]
+  }
+ ]
+}
