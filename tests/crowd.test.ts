@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { Crowd, spots } from '../game/crowd'
-import { distance, spot, stations, lanes, inHazard, passable, hazardTiles, key } from '../game/floor'
+import { Crowd, Fidget, spots, profiles, type Visitor } from '../game/crowd'
+import { distance, spot, stations, uses, lanes, inHazard, passable, hazardTiles, key, kindOf } from '../game/floor'
 import { mulberry32 } from '../shared/scoring'
 
 it('protects player stations and telegraphs each platform lift before it starts',()=>{
@@ -41,7 +41,9 @@ it('keeps all stations and rest spots clear of the danger segments',()=>{
 it('counts at most three nearby, attentive viewers, never the phone sitter or the platform lifter',()=>{
   const crowd=new Crowd(mulberry32(1),()=>{})
   const at={x:16,y:9}
+  // Only the five personalities stand here; the regulars are elsewhere.
   for(const v of crowd.people)Object.assign(v,{pos:{x:16,y:10},attention:0,pose:'idle'})
+  for(const v of crowd.people.slice(5))v.pos={x:2,y:2}
   expect(crowd.viewers(at,0)).toHaveLength(3)
   crowd.people[0].attention=16000;crowd.people[1].attention=16000;crowd.people[2].pose='phone'
   expect(crowd.viewers(at,15999).map(v=>v.id)).toEqual(['mirror','pena'])
@@ -67,4 +69,108 @@ it('seats the phone scroller and sends the mirror visitor to the mirror',()=>{
   }
   for(const s of seats)expect(s).toMatch(/^(flatbench|bench|press|cable|extension)/)
   expect(mirrors.has('mirror')).toBe(true)
+})
+
+const run=(crowd:Crowd,from:number,to:number,protect='',each?:(t:number)=>void)=>{for(let t=from;t<to;t+=100){crowd.update(t,100,protect);each?.(t)}}
+it('has ten or more visitors, each with a profile, and every role is data',()=>{
+  const crowd=new Crowd(mulberry32(5),()=>{})
+  expect(crowd.people.length).toBeGreaterThanOrEqual(10)
+  expect(new Set(crowd.people.map(v=>v.id)).size).toBe(crowd.people.length)
+  for(const v of crowd.people)expect(profiles[v.id].rest.length).toBeGreaterThan(0)
+})
+it('keeps every regular near its home equipment and plays matching idle poses',()=>{
+  const crowd=new Crowd(mulberry32(21),()=>{})
+  const seen=new Map<string,Set<string>>(), stations_=new Map<string,Set<string>>()
+  run(crowd,0,900000,'',()=>{
+    for(const v of crowd.people){
+      if(!seen.has(v.id))seen.set(v.id,new Set());seen.get(v.id)!.add(v.pose)
+      if(v.state==='train'&&v.station){if(!stations_.has(v.id))stations_.set(v.id,new Set());stations_.get(v.id)!.add(kindOf(v.station))}
+    }
+  })
+  expect([...stations_.get('runner')!].filter(k=>['treadmill','elliptical','bike','rower'].includes(k)).length).toBeGreaterThan(1)
+  expect([...stations_.get('calis')!].some(k=>['dip','pullup','wallbars','abbench','abcrunch','calf','hipthrust'].includes(k))).toBe(true)
+  expect([...stations_.get('bro')!].some(k=>['flatbench','bench'].includes(k))).toBe(true)
+  expect(seen.get('phone')!.has('scroll')).toBe(true)
+  expect([...seen.get('stretch')!].some(p=>p.startsWith('stretch-'))).toBe(true)
+  expect([...seen.get('mirror')!].some(p=>['pose-double','pose-lat','flex'].includes(p))).toBe(true)
+  const all=new Set([...seen.values()].flatMap(s=>[...s]))
+  for(const p of ['recover','drink','wipe','watch'])expect(all.has(p),p).toBe(true)
+})
+it('alternates speakers, faces the partners and releases both afterwards',()=>{
+  const log:string[]=[]
+  const crowd=new Crowd(mulberry32(9),(v:Visitor)=>{if(v.id==='lifter'||v.id==='fan')log.push(v.id)})
+  for(const v of crowd.people)Object.assign(v,{state:'rest',until:1e12,path:[],station:'',pose:'idle',pos:{x:3+crowd.people.indexOf(v)*2.2,y:15}})
+  ;(crowd as unknown as {nextTalk:number}).nextTalk=1e12
+  const a=crowd.people[0],b=crowd.people[1]
+  a.pos={x:12,y:9};b.pos={x:13,y:9}
+  crowd.update(0,0,'');crowd.update(500,0,'')
+  let t=500
+  while(!a.mate&&t<20000){t+=100;crowd.update(t,100,'')}
+  expect(a.mate).toBe(b)
+  expect(a.pose).toBe('chat');expect(b.pose).toBe('chat')
+  expect(a.left).not.toBe(b.left)
+  const talk=log.length
+  while(a.mate&&t<60000){t+=100;crowd.update(t,100,'')}
+  expect(a.mate).toBeUndefined();expect(b.mate).toBeUndefined()
+  const speakers=log.slice(talk)
+  expect(new Set(speakers).size).toBe(2)
+  expect(speakers[0]).not.toBe(speakers[1])
+  expect(a.until).toBeLessThan(1e12)
+})
+it('keeps claims unique with eleven visitors and never gives them the protected station',()=>{
+  for(const seed of [1,2,3]){
+    const crowd=new Crowd(mulberry32(seed),()=>{})
+    run(crowd,0,300000,'press-1',()=>{
+      const claims=crowd.people.map(a=>a.station).filter(Boolean)
+      expect(new Set(claims).size).toBe(claims.length)
+      expect(crowd.busy('press-1')).toBeUndefined()
+    })
+  }
+})
+it('never stands on a machine spot or inside an active lane hazard, and walks around lit lanes',()=>{
+  const crowd=new Crowd(mulberry32(33),()=>{})
+  const anchors=new Set([...stations,...uses].filter(s=>!s.through).map(s=>key(s)))
+  let active=0
+  run(crowd,0,600000,'',t=>{
+    const phase=crowd.phase(t)
+    for(const v of crowd.people){
+      if(v.state==='train'||v.state==='cool'||v.state==='walk'||v===crowd.lifting)continue
+      expect(anchors.has(key({x:Math.round(v.pos.x),y:Math.round(v.pos.y)})),`${v.id} rests on a machine`).toBe(false)
+    }
+    if(phase==='active'){
+      active++
+      for(const v of crowd.people)if(v!==crowd.lifting)expect(inHazard({x:Math.round(v.pos.x),y:Math.round(v.pos.y)},crowd.lane)&&v.state!=='walk',`${v.id} waits in the lit lane`).toBe(false)
+    }
+  })
+  expect(active).toBeGreaterThan(0)
+})
+it('walks the PT with the client and keeps them together',()=>{
+  const crowd=new Crowd(mulberry32(12),()=>{})
+  const pt=crowd.people.find(v=>v.id==='pt')!, client=crowd.people.find(v=>v.id==='client')!
+  let near=0
+  run(crowd,0,400000,'',t=>{
+    if(t<30000)return
+    if(client.state==='train'&&pt.state==='rest'&&distance(pt.pos,client.pos)<3.5)near++
+  })
+  expect(near).toBeGreaterThan(50)
+  expect(pt.station).toBe('')
+  expect(crowd.lifting).not.toBe(pt);expect(crowd.lifting).not.toBe(client)
+})
+it('is deterministic for a seed',()=>{
+  const trace=(seed:number)=>{
+    const crowd=new Crowd(mulberry32(seed),()=>{})
+    run(crowd,0,120000)
+    return crowd.people.map(v=>[v.id,v.pose,v.state,v.station,v.pos.x.toFixed(2),v.pos.y.toFixed(2)].join())
+  }
+  expect(trace(7)).toEqual(trace(7))
+})
+it('fidgets after four seconds of standing and stops on input',()=>{
+  const f=new Fidget(mulberry32(3))
+  for(let t=0;t<3900;t+=100)expect(f.update(t,true)).toBe('')
+  f.update(4100,true)
+  expect(f.pose).not.toBe('')
+  f.stop(4200);expect(f.pose).toBe('')
+  expect(f.update(4300,true)).toBe('')
+  expect(f.update(8500,true)).not.toBe('')
+  expect(f.update(8600,false)).toBe('')
 })

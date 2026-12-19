@@ -8,7 +8,7 @@ import { $, ui } from './view'
 import { music, fx } from './audio'
 import { headsUp, Panel, score, moveTitle, placeLabels, markArea } from './hud'
 import { Stage, loadRoom } from './stage'
-import { Crowd, type Visitor } from './crowd'
+import { Crowd, Fidget, type Visitor } from './crowd'
 import { Camera } from './camera'
 import { distance, move, route, same, tile, spot, project, unproject, stations, walkable, stationAt, hazardOf, hazardTiles, inHazard, areas, areaCentre, inBox, key, type Point } from './floor'
 
@@ -34,6 +34,7 @@ export class Workout extends Phaser.Scene {
   private art!:Stage
   private panel:Panel
   private crowd=new Crowd(this.rnd,(v,msg)=>this.art.say(v.id,v.pos,msg))
+  private fidget=new Fidget(this.rnd)
   private pos:Point={...spot('start')}
   cam!:Camera
   private path:Point[]=[]
@@ -71,7 +72,10 @@ export class Workout extends Phaser.Scene {
     this.cam=new Camera(this,canvas,ui)
     this.cam.jump(this.body())
     canvas.addEventListener('click',this.tap)
-    this.events.once('destroy',()=>canvas.removeEventListener('click',this.tap))
+    // Any input ends a fidget at once.
+    const input=()=>this.fidget.stop(this.elapsed)
+    document.addEventListener('pointerdown',input,true);document.addEventListener('keydown',input,true)
+    this.events.once('destroy',()=>{canvas.removeEventListener('click',this.tap);document.removeEventListener('pointerdown',input,true);document.removeEventListener('keydown',input,true)})
     this.resolve()
   }
   stop(){this.finished=true;this.scene.remove()}
@@ -248,11 +252,13 @@ export class Workout extends Phaser.Scene {
     for(const v of this.crowd.people){
       if(!seen(v.pos)){this.art.hide(v.id);continue}
       const watching=this.active?.audience.includes(v)&&v.state!=='walk'
-      this.art.person(v.id,v.pos,watching?'idle':v.pose,frame(now,v.path.length?550:1150),watching?project(v.pos).x>project(this.pos).x:v.left,v.state==='train'?v.station:'',now)
+      this.art.person(v.id,v.pos,watching?'idle':v.pose,frame(now,v.path.length||v.pose==='walk'?550:1150),watching?project(v.pos).x>project(this.pos).x:v.left,v.state==='train'?v.station:'',now)
     }
+    const still=!this.path.length&&!this.panel.open&&!this.busy&&!this.frozen&&this.poseUntil<=now
+    const fidget=this.fidget.update(now,still)
     if(!seen(this.pos)){this.art.hide(this.c.id);return}
     const energy=this.state.energy,share=energy/b.maxEnergy,fatigue=share>.6?0:share>=.35?1:share>=.15?2:3
-    const pose=this.collapsed?'down':this.active?.lift.exercise??(this.frozen?'idle':this.path.length?'walk':this.poseUntil>now?this.pose:'idle')
+    const pose=this.collapsed?'down':this.active?.lift.exercise??(this.frozen?'idle':this.path.length?'walk':this.poseUntil>now?this.pose:fidget||'idle')
     const f=this.active?frame(now-this.active.lift.at,b.repMs):frame(now,pose==='walk'?510:1100)
     this.art.person(this.c.id,this.pos,pose,f,this.left,this.place,now,fatigue,Math.max(0,(this.state.expires-now)/b.boostMs),true)
   }
