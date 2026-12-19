@@ -84,6 +84,11 @@ async function open(url=BASE){
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
 const click=(page,sel)=>page.evaluate(s=>{const b=document.querySelector(s);if(!b)throw Error('missing '+s);b.click()},sel)
+// The deck has no % presets: step the kg control to about `share` of Wmax (max load is 1.25 × Wmax).
+const weigh=(page,share)=>page.evaluate(share=>{
+  const p=__perfGame.scene.getScene('Gym').panel, target=Math.max(2.5,Math.ceil(p.max/1.25*share/2.5)*2.5)
+  for(let i=0;i<200&&p.kg!==target;i++){const b=document.querySelector(`[data-do=kg][data-value="${p.kg<target?1:-1}"]`);if(!b||b.disabled)break;b.click()}
+},share)
 // Wait without leaving ElementHandles behind (they would show up as retained DOM nodes).
 async function until(page,sel,timeout=20000){const h=await page.waitForFunction(s=>!!document.querySelector(s),sel,{timeout,polling:100});await h.dispose()}
 
@@ -187,7 +192,7 @@ if(sections.includes('fps')){
       return best},[['rack-1','rack-2','rack-3','bench-1','bench-2','dumbbells-1','press-1','cable-low'].map(stationInfo),s0])
     const at=await station(page,[pick?.name,'rack-1','bench-1'].filter(Boolean))
     await click(page,'[data-do=roar]');await sleep(150)
-    await click(page,'[data-do=preset][data-value="100"]')
+    await weigh(page,1)
     for(let i=0;i<7;i++)await click(page,'[data-do=reps][data-value="1"]')
     const watchers=await page.locator('#watchers').innerText().catch(()=>'')
     r.lift=await sample(page,6500,()=>click(page,'[data-do=lift]'),cdp)
@@ -269,7 +274,7 @@ if(sections.includes('memory')){
   for(let i=0;i<Number(process.env.REPLAYS||10);i++){
     await start(page,roster[i%5],'Kierros'+i,true)
     await station(page)
-    await click(page,'[data-do=preset][data-value="50"]')
+    await weigh(page,.5)
     for(let k=0;k<7;k++)await click(page,'[data-do=reps][data-value="-1"]')
     await liftAndWait(page)
     await sleep(800)
@@ -313,7 +318,7 @@ if(sections.includes('profile')){
   await cdp.send('Profiler.enable');await cdp.send('Profiler.setSamplingInterval',{interval:200})
   await cdp.send('Profiler.start')
   await crossHall(page,3);await chips(page,1,1200)
-  await station(page);await click(page,'[data-do=roar]');await click(page,'[data-do=preset][data-value="100"]')
+  await station(page);await click(page,'[data-do=roar]');await weigh(page,1)
   for(let i=0;i<7;i++)await click(page,'[data-do=reps][data-value="1"]')
   await click(page,'[data-do=lift]');await sleep(6000)
   const {profile}=await cdp.send('Profiler.stop')

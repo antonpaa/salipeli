@@ -63,10 +63,16 @@ try{
   }
   for(const kind of order){
     for(const move of moves.filter(m=>m.station===kind)){
-      if(chars[id]<move.mobility){console.log(`${id} cannot ${move.id} (mobility ${move.mobility})`);continue}
+      // Stiff moves (deadlift, squat) are open to everyone; locked and always-failing ones are skipped.
+      if(chars[id]<move.mobility&&move.stiff!=='risk'){console.log(`${id} cannot ${move.id} (mobility ${move.mobility})`);continue}
       const name=await open(kind)
       await tap(`[data-do=exercise][data-value=${move.id}]`)
-      await tap('[data-do=preset][data-value="50"]')
+      // Light weight (no % presets on the deck): step down to about half of the 75 % default.
+      for(let i=0;i<40;i++){
+        const [kg,half]=await page.evaluate(()=>{const p=window.__gym.panel;return [p.kg,Math.max(2.5,Math.ceil(p.max/1.25*.5/2.5)*2.5)]})
+        if(kg<=half)break
+        await tap('[data-do=kg][data-value="-1"]')
+      }
       while(Number(await page.locator('#reps').innerText())>3)await tap('[data-do=reps][data-value="-1"]')
       await page.waitForTimeout(700) // the camera settles on the player with the deck open
       const clip=await clipFor(name)

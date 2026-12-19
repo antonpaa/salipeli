@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import './gym.css'
 import type { Character, Action, Result, Lift } from '../shared/types'
-import { maxKg, mulberry32, replay, risk } from '../shared/scoring'
+import { maxKg, mulberry32, reach, replay, risk } from '../shared/scoring'
 import b from '../shared/balance.json'
 import fi from './fi.json'
 import { $, ui } from './view'
@@ -134,7 +134,8 @@ export class Workout extends Phaser.Scene {
     if(cmd==='lift'){
       const {kg,reps,exercise:e}=this.panel, viewers=this.crowd.viewers(this.pos,this.elapsed)
       const audience=kg>=maxKg(this.c,e)*b.showLoad?viewers:[]
-      const success=this.rnd()>=risk(this.c,e,kg,reps,this.state.energy,this.state.boost)
+      // risk() is 1 for a lift the body cannot bend into; the draw is kept so the seed stream stays the same.
+      const roll=this.rnd(),success=reach(this.c,e)!=='unbendable'&&roll>=risk(this.c,e,kg,reps,this.state.energy,this.state.boost)
       const lift:Lift={kind:'lift',at:this.elapsed,kg,reps,exercise:e.id,success,viewers:audience.length}
       this.active={lift,audience,rep:0}
       this.panel.close();this.gesture(e.id,0);ui.classList.add('performing')
@@ -172,7 +173,8 @@ export class Workout extends Phaser.Scene {
     this.streak=ok?this.streak+1:0
     this.gesture(ok?'flex':'down',1100);fx(ok?'good':'fail')
     const lines=ok?fi.success:fi.fail
-    this.art.say(this.c.id,this.pos,lines[Math.floor(this.rnd()*lines.length)],ok?'#87ffee':'#ff98a6',25)
+    const line=lines[Math.floor(this.rnd()*lines.length)]
+    this.art.say(this.c.id,this.pos,!ok&&reach(this.c,this.panel.exercise)==='unbendable'?fi.unbendable:line,ok?'#87ffee':'#ff98a6',25)
     for(const [i,v] of audience.entries()){
       v.attention=this.elapsed+16000
       this.art.say(v.id,v.pos,(ok?fi.cheer:fi.laugh)[i%3])
