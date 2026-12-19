@@ -61,6 +61,8 @@ export class Workout extends Phaser.Scene {
     this.isPaused=p;this.time.paused=p
     if(p)this.tweens.pauseAll();else this.tweens.resumeAll()
   }
+  /** Lifts logged so far, for the early-exit prompt. */
+  get lifts(){return this.log.filter((a):a is Lift=>a.kind==='lift')}
   get busy(){return !!(this.active||this.collapsed||this.plate)}
   preload(){loadRoom(this)}
   create(){
@@ -102,7 +104,7 @@ export class Workout extends Phaser.Scene {
   private arrive(){
     this.place=this.target;this.target=''
     if(this.place){
-      this.panel.show(this.place,this.log.some(a=>a.kind==='shake'))
+      this.panel.show(this.place)
       this.refresh()
     }
   }
@@ -126,10 +128,6 @@ export class Workout extends Phaser.Scene {
     }
     if(!this.panel.open)return
     if(cmd==='dismiss'){this.place='';this.panel.close();return}
-    if(cmd==='shake'){
-      this.apply({kind:'shake',at:this.elapsed});this.panel.close();this.place=''
-      this.gesture('shake',1200);fx('drink');this.art.say(this.c.id,this.pos,fi.drink);return
-    }
     if(cmd==='lift'){
       const {kg,reps,exercise:e}=this.panel, viewers=this.crowd.viewers(this.pos,this.elapsed)
       const audience=kg>=maxKg(this.c,e)*b.showLoad?viewers:[]

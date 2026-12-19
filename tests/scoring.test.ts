@@ -124,17 +124,13 @@ describe('active time, boosts and recovery', () => {
     expect(run([roar(0), roar(180000)]).boost).toBe(1)
   })
 
-  it('caps the one shake and allows only the last action to exhaust the player', () => {
-    const shake: Action = { kind: 'shake', at: 4000 }
-    expect(run([lift(), shake]).energy).toBe(b.maxEnergy)
-    expect(run([lift(), roar(4000), { ...shake, at: 4001 }]).energy).toBeCloseTo(Math.min(b.maxEnergy, b.maxEnergy - 8.64 - 5 + b.shake))
-    expect(run([roar(0), roar(1), roar(2), shake]).energy).toBe(b.maxEnergy)
-    expect(() => run([shake, shake])).toThrow()
+  it('has no energy top-up and allows only the last action to exhaust the player', () => {
+    expect(() => run([lift(), { kind: 'shake', at: 4000 } as unknown as Action])).toThrow('Unknown action')
     const heavy = 0.8 * 15 * (b.energyBase + 1.25) * b.failureCost
     const spent = Array.from({ length: Math.ceil(b.maxEnergy / heavy) }, (_, i) => lift({ at: i * 7500, kg: 125, reps: 15, success: false }))
     expect(run(spent).energy).toBe(0)
     const after = spent.length * 7500
-    for (const a of [roar(after), lift({ at: after }), { ...shake, at: after }]) {
+    for (const a of [roar(after), lift({ at: after })]) {
       expect(() => run([...spent, a])).toThrow()
     }
     expect(run(Array.from({ length: Math.ceil(b.maxEnergy / b.roarCost) }, (_, i) => roar(i)))).toMatchObject({ energy: 0, boost: 0 })
@@ -180,7 +176,7 @@ describe('replay validation', () => {
     expect(() => run([miss, roar(4000), plate])).toThrow()
   })
 
-  it('bounds even repeated three-viewer show-off singles with a shake and a final heavy set', () => {
+  it('bounds even repeated three-viewer show-off singles and a final heavy set', () => {
     expect(Number.isSafeInteger(scoreLimit)).toBe(true)
     for (const c of characters) {
       for (const e of exercises.filter(e => e.mobility <= c.L)) {
@@ -188,14 +184,10 @@ describe('replay validation', () => {
         const kg = Math.ceil(b.showLoad * max / b.kgStep) * b.kgStep
         const single = lift({ exercise: e.id, kg, reps: 1, viewers: b.maxViewers })
         const actions: Action[] = []
-        let at = 0, drank = false
+        let at = 0
         while (replay(c, actions, at).energy > 2) {
           actions.push({ ...single, at })
           at += b.repMs
-          if (!drank && at >= 30 * b.repMs) {
-            actions.push({ kind: 'shake', at })
-            drank = true
-          }
         }
         actions.push({ ...single, at, kg: Math.floor(b.maxLoad * max / b.kgStep) * b.kgStep, reps: b.maxReps })
         const result = replay(c, actions, at)

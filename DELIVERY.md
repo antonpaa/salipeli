@@ -1,6 +1,6 @@
 # Salipeli • director’s brief
 
-Build a Finnish, landscape, tap-to-play gym comedy from spec.md. On opening, sell five ridiculous, distinct athletes in a single glance. Within two taps of starting, teach a lift. Reward both patient balanced training and the audacity of showing off; let spectators, escalating roars and a rogue plate tell little stories. Losing must be readable, funny and quick to retry. Never display energy as a number. Energy is 250 with a +25 shake (owner-approved, overrides spec §4.1) so that a workout lasts about 6–10 minutes. Keep the competitive rules reproducible, titles worth sharing, and offline play honest.
+Build a Finnish, landscape, tap-to-play gym comedy from spec.md. On opening, sell five ridiculous, distinct athletes in a single glance. Within two taps of starting, teach a lift. Reward both patient balanced training and the audacity of showing off; let spectators, escalating roars and a rogue plate tell little stories. Losing must be readable, funny and quick to retry. Never display energy as a number. Energy is 275 with no top-up during the workout; the protein bar was removed (owner-approved, overrides spec §4.1 and §10) so that a workout lasts about 6–10 minutes. Keep the competitive rules reproducible, titles worth sharing, and offline play honest.
 
 ## Art direction
 

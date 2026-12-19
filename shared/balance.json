@@ -1,8 +1,7 @@
 {
-  "maxEnergy": 250,
+  "maxEnergy": 275,
   "energyBase": 0.5,
   "failureCost": 1.2,
-  "shake": 25,
   "roarCost": 5,
   "boostMs": 60000,
   "hoarseMs": 180000,

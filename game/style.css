@@ -57,3 +57,8 @@ small{color:#496259;font-size:17px}#login small{grid-column:span 2;text-align:ce
 .breakdown h3{font:var(--sport);margin-bottom:10px}.breakdown div{display:flex;align-items:center;justify-content:space-between;padding:3px 0}.breakdown .total{font:var(--sport);border-top:2px solid #b1c7b8;margin-top:11px;color:var(--ember)}
 .ranking{position:absolute;top:370px;text-align:center;width:100%;line-height:1.4;color:#fff;text-shadow:0 1px 4px #193934}.ranking b{color:#fff0b4}.ranking small{color:white}.actions{position:absolute;bottom:19px;left:0;right:0;display:flex;justify-content:center;gap:18px}.actions button{min-height:max(58px,var(--touch))}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.window.roast{width:560px}.window.roast h2{font-size:30px}
+.bubble{position:relative;margin:0 6px 26px;padding:14px 20px 4px;background:#fff;border:3px solid var(--pine);border-radius:22px;text-align:left;animation:pop .22s ease-out}
+.bubble::after{content:"";position:absolute;left:44px;bottom:-17px;width:24px;height:24px;background:#fff;border:solid var(--pine);border-width:0 3px 3px 0;transform:rotate(45deg) skew(10deg,10deg)}
+.bubble b{display:block;color:var(--ember);font-size:20px;text-transform:uppercase}.bubble p{font-size:24px;margin:4px 0 12px}
+@keyframes pop{from{transform:scale(.92);opacity:0}}
