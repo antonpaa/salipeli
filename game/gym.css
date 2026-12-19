@@ -8,12 +8,12 @@
 .labels button:hover{transform:translate(-50%,-50%)}.labels button:hover span{color:var(--ink);background:var(--sand)}.choosing .labels,.performing .labels,.choosing #cue,.choosing #combo{display:none}
 #roar{position:absolute;bottom:14px;right:14px;background:var(--pine);color:white;font:var(--sport);font-size:24px;text-transform:uppercase;min-height:max(58px,var(--touch));width:163px;box-shadow:0 4px #102f28,0 4px 8px #171c1433;padding-bottom:10px}
 #roar.boost{box-shadow:0 0 0 3px #ffdba0,0 4px #8b3a20;background:#a73e21}.bolt{color:var(--gold)}
-.panel{pointer-events:auto;position:absolute;bottom:0;width:100%;padding:10px 13px 14px;background:#fcf9f1fa;border-radius:22px 22px 0 0;box-shadow:0 -4px 20px #17322938;display:flex;flex-direction:column;gap:9px}
-.moves,.controls,.step,.presets{display:flex;align-items:stretch;gap:10px}
-.panel button:not(.primary){background:#e2ebe1;box-shadow:0 2px #c0cdbf}.moves button:not(.square){flex:1;min-height:max(56px,var(--touch));padding:4px 6px 6px;font-size:21px}.moves small{display:block;margin-top:3px;font-size:16px}.moves .icon.lock{width:14px;height:14px;vertical-align:bottom;margin-right:5px}.moves .square{margin-left:auto}
-.panel button[aria-pressed=true]:enabled{background:var(--pine);box-shadow:0 2px var(--ink);color:white}.moves button[aria-pressed=true]:enabled small{color:#dfefe1}.panel button:disabled{opacity:.67}
-.presets{align-items:center}.presets button{width:105px}.presets div{margin-left:23px}#watchers{display:flex;align-items:center;gap:8px}#watchers.live{color:#9d481e}#risk{min-width:128px;color:var(--pine)}#risk.high{color:#ad3220}
-.step{align-items:center;justify-content:space-between;width:259px;gap:0;text-align:center;background:#f2f2e7;border-radius:13px}.step b{display:block;font:var(--sport);font-size:24px}.step button{font-size:30px;width:max(56px,var(--touch));height:max(58px,var(--touch));padding:0}.step:nth-child(2){width:221px}.step small{display:block}.controls .primary{width:237px}
+.panel{pointer-events:auto;position:absolute;bottom:0;width:100%;padding:8px 12px 10px;background:#fcf9f1fa;border-radius:18px 18px 0 0;box-shadow:0 -3px 16px #17322933;display:flex;flex-direction:column;gap:7px}
+.moves,.controls,.step{display:flex;align-items:stretch;gap:8px}
+.panel button:not(.primary){background:#e2ebe1;box-shadow:0 2px #c0cdbf}.moves button:not(.square){flex:1;min-width:0;height:var(--touch);padding:2px 8px 4px;font-size:19px}.moves small{display:block;margin-top:1px;font-size:14px;font-weight:600;color:#45665c}.moves small i{font-style:normal;margin-left:6px;padding:0 5px 1px;border-radius:6px;background:#f3d9b4;color:#8a3d17}.moves .icon.lock{width:12px;height:12px;vertical-align:-1px;margin-right:4px}.moves .square{margin-left:auto;flex:none}
+.panel button[aria-pressed=true]:enabled{background:var(--pine);box-shadow:0 2px var(--ink);color:white}.moves button[aria-pressed=true]:enabled small{color:#dfefe1}.moves button[aria-pressed=true]:enabled small i{background:#ffd9a3;color:#7a3312}.panel button:disabled{opacity:.67}
+.odds{display:flex;flex-direction:column;justify-content:center;gap:3px;width:132px;font-size:18px;line-height:1}#watchers{display:flex;align-items:center;gap:6px}#watchers .icon{width:17px;height:17px}#watchers.live{color:#9d481e}#risk{color:var(--pine)}#risk.high{color:#ad3220}
+.step{align-items:center;justify-content:space-between;width:calc(2 * var(--touch) + 84px);gap:0;text-align:center;background:#f2f2e7;border-radius:12px}.step.reps{width:calc(2 * var(--touch) + 52px)}.step b{display:block;font:var(--sport);font-size:22px}.step button{font-size:28px;width:var(--touch);height:var(--touch);padding:0}.step small{display:block;font-size:14px;font-weight:600;color:#45665c}.controls .primary{flex:none;width:200px;font-size:24px;padding:4px 14px 7px}.controls{margin-right:177px}
 .pauseActions{display:flex;align-items:center;gap:13px;flex-direction:column}.pauseActions button{width:340px;min-height:max(60px,var(--touch))}.window.pause{width:510px}.starting button{display:none}
 .labels .off{display:none}.playing #world canvas,.labels button{touch-action:none}
 .areas{position:absolute;z-index:2;top:58px;left:50%;transform:translateX(-50%);display:flex;gap:4px;pointer-events:none}
@@ -21,3 +21,4 @@
 .areas span{padding:4px 11px 5px;border-radius:15px;background:#fffcf3e6;color:var(--ink);box-shadow:0 2px 6px #1b342a2e}
 .areas button[aria-pressed=true] span{background:var(--pine);color:white}
 .areas button:hover{transform:none}.choosing .areas{display:none}
+.choosing #roar{bottom:10px;min-height:var(--touch);height:var(--touch);padding-bottom:6px}

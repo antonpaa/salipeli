@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { exercises, maxKg, mulberry32, replay, risk, scoreLimit } from '../shared/scoring'
+import { exercises, maxKg, mulberry32, reach, replay, risk, scoreLimit } from '../shared/scoring'
 import { characters, groups } from '../shared/types'
 import type { Action, Lift } from '../shared/types'
 import b from '../shared/balance.json'
@@ -7,6 +7,7 @@ import b from '../shared/balance.json'
 const tuula = characters.find(c => c.id === 'tuula')!
 const make = characters.find(c => c.id === 'make')!
 const squat = exercises.find(e => e.id === 'squat')!
+const byId = (id: string) => exercises.find(e => e.id === id)!
 const lift = (changes: Partial<Lift> = {}): Lift => ({
   kind: 'lift', at: 0, exercise: 'squat', kg: 85, reps: 8, success: true, viewers: 0, ...changes
 })
@@ -22,7 +23,7 @@ describe('equipment, odds and seeded draws', () => {
       expect(e.base > 0 && e.c > 0 && e.k > 0 && e.s >= 0).toBe(true)
     }
     for (const c of characters) {
-      const reachable = exercises.filter(e => c.L >= e.mobility).flatMap(e => e.groups)
+      const reachable = exercises.filter(e => reach(c, e) === 'open').flatMap(e => e.groups)
       expect(new Set(reachable)).toEqual(new Set(groups))
     }
     expect(exercises.find(e => e.id === 'crunch')).toMatchObject({ station: 'cable', mobility: 1, groups: ['core'] })
@@ -46,6 +47,31 @@ describe('equipment, odds and seeded draws', () => {
     expect(risk(tuula, squat, 75, 8, b.maxEnergy, 1)).toBeCloseTo(skill - 0.1)
     expect(risk({ ...tuula, T: 10 }, squat, 50, 1, b.maxEnergy, 1)).toBe(0.02)
     expect(risk(tuula, squat, 125, 15, 0, 0)).toBe(0.95)
+  })
+
+  it('keeps deadlift and squat open to everyone, with extra risk per missing flexibility point', () => {
+    expect(exercises.filter(e => e.stiff === 'risk').map(e => e.id).sort()).toEqual(['deadlift', 'squat'])
+    expect(exercises.filter(e => e.stiff === 'fail').map(e => e.id).sort()).toEqual(['jerk', 'snatch'])
+    const skill = 0.5 * 6 / 9
+    // Make (L 2): deadlift needs 3, squat 4.
+    expect(reach(make, byId('deadlift'))).toBe('stiff')
+    expect(reach(make, squat)).toBe('stiff')
+    expect(risk(make, byId('deadlift'), 100, 8, b.maxEnergy, 0)).toBeCloseTo(skill + b.stiffRisk)
+    expect(risk(make, squat, 110, 8, b.maxEnergy, 0)).toBeCloseTo(skill + 2 * b.stiffRisk)
+    expect(b.stiffRisk).toBeGreaterThan(b.mobilityRisk)
+    // Exactly enough flexibility keeps the old edge risk; more than enough, none.
+    expect(risk({ ...make, L: 4 }, squat, 110, 8, b.maxEnergy, 0)).toBeCloseTo(skill + b.mobilityRisk)
+    expect(risk({ ...make, L: 5 }, squat, 110, 8, b.maxEnergy, 0)).toBeCloseTo(skill)
+    expect(reach(make, byId('overhead'))).toBe('locked')
+  })
+
+  it('makes snatch and jerk certain failures below their mobility, whatever the boost or load', () => {
+    for (const c of characters) for (const id of ['snatch', 'jerk']) {
+      const e = byId(id)
+      expect(reach(c, e)).toBe(c.L >= e.mobility ? 'open' : 'unbendable')
+      if (c.L < e.mobility) expect(risk({ ...c, T: 10 }, e, b.kgStep, 1, b.maxEnergy, 1)).toBe(1)
+      else expect(risk(c, e, b.kgStep, 1, b.maxEnergy, 0)).toBeLessThan(1)
+    }
   })
 
   it('reproduces the Mulberry32 reference stream independently per run', () => {
@@ -146,7 +172,26 @@ describe('replay validation', () => {
     ]
     for (const patch of invalid) expect(() => run([{ ...lift(), ...patch } as Lift])).toThrow()
     expect(() => run([lift({ kg: 125, reps: 15 })])).not.toThrow()
-    expect(() => replay(make, [lift()], 0)).toThrow()
+    expect(() => replay(make, [lift({ exercise: 'overhead', kg: 25 })], 0)).toThrow('Unavailable exercise')
+    expect(() => replay(make, [lift({ exercise: 'twist', kg: 25 })], 0)).toThrow('Unavailable exercise')
+  })
+
+  it('accepts stiff lifts either way, and unbendable lifts only as failures', () => {
+    expect(replay(make, [lift({ kg: 110 })], 0).points).toBeGreaterThan(0)
+    expect(replay(make, [lift({ exercise: 'deadlift', kg: 100, success: false })], 0).points).toBeLessThan(0)
+    for (const exercise of ['snatch', 'jerk']) {
+      const miss = lift({ exercise, kg: 50, reps: 2, success: false, viewers: 3 })
+      expect(() => replay(make, [{ ...miss, success: true }], 0)).toThrow('Impossible outcome')
+      // A normal failed set: energy at the failure rate, half points lost, embarrassment, plate allowed.
+      const result = replay(make, [miss, { kind: 'plate', at: 1000 }], 1000)
+      const e = byId(exercise), load = 50 / maxKg(make, e)
+      expect(result.energy).toBeCloseTo(b.maxEnergy - e.c * 2 * (b.energyBase + load) * b.failureCost)
+      expect(result.points).toBeCloseTo(e.k * 50 / e.base * 2 * b.pointsPerRep * b.failedPoints)
+      expect(result.show).toBe(load >= b.showLoad ? -3 * b.embarrassment : 0)
+      expect(result.fines).toBe(b.plateFine)
+    }
+    const jonna = characters.find(c => c.id === 'jonna')!
+    expect(replay(jonna, [lift({ exercise: 'snatch', kg: 30, reps: 2 })], 0).points).toBeGreaterThan(0)
   })
 
   it('rejects malformed logs, impossible clocks and overlapping sets while permitting start-time previews', () => {
@@ -179,7 +224,7 @@ describe('replay validation', () => {
   it('bounds even repeated three-viewer show-off singles and a final heavy set', () => {
     expect(Number.isSafeInteger(scoreLimit)).toBe(true)
     for (const c of characters) {
-      for (const e of exercises.filter(e => e.mobility <= c.L)) {
+      for (const e of exercises.filter(e => reach(c, e) === 'open' || reach(c, e) === 'stiff')) {
         const max = maxKg(c, e)
         const kg = Math.ceil(b.showLoad * max / b.kgStep) * b.kgStep
         const single = lift({ exercise: e.id, kg, reps: 1, viewers: b.maxViewers })

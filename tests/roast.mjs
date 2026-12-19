@@ -121,7 +121,12 @@ async function open(viewport={width:960,height:540}){
   }
   t.set=async({move,preset,reps,kg})=>{
     if(move)await t.tap(`[data-do=exercise][data-value=${move}]`)
-    if(preset)await t.tap(`[data-do=preset][data-value="${preset}"]`)
+    // No % presets on the deck: a preset is a target weight reached with the kg stepper.
+    if(preset&&kg===undefined){
+      const {c,e}=await t.g(g=>({c:g.c,e:g.panel.exercise.id}))
+      const m=maxKg(c,exercises.find(x=>x.id===e)), max=Math.floor(b.maxLoad*m/b.kgStep)*b.kgStep, st=m*preset/100/b.kgStep
+      kg=Math.min(max,Math.max(1,preset>=90?Math.ceil(st):Math.floor(st))*b.kgStep)
+    }
     if(kg!==undefined)for(let i=0;i<200;i++){
       const now=await t.g(g=>g.panel.kg);if(now===kg)break
       await t.tap(`[data-do=kg][data-value="${now<kg?1:-1}"]`)

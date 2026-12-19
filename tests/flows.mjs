@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 // Independent copy of the shared rules for comparing visible results with replay().
 const bundled=await build({entryPoints:[new URL('../shared/scoring.ts',import.meta.url).pathname],bundle:true,format:'esm',write:false,logLevel:'silent'})
 const scoring=await import('data:text/javascript;base64,'+Buffer.from(bundled.outputFiles[0].text).toString('base64'))
-const {replay,maxKg,exercises}=scoring
+const {replay,maxKg,exercises,reach,risk}=scoring
 const b=(await import('../shared/balance.json',{with:{type:'json'}})).default
 const chars=(await import('data:text/javascript;base64,'+Buffer.from((await build({entryPoints:[new URL('../shared/types.ts',import.meta.url).pathname],bundle:true,format:'esm',write:false,logLevel:'silent'})).outputFiles[0].text).toString('base64'))).characters
 const character=id=>chars.find(c=>c.id===id)
@@ -25,6 +25,12 @@ const spot=name=>{const o=map.layers[0].objects.find(o=>o.point&&o.name===name&&
 const world=p=>({x:760+(p.x-p.y)*37.46261,y:170+(p.x+p.y)*17.52461})
 const zone=lane=>{const o=map.layers[0].objects.find(o=>o.type==='hazard'&&o.properties.some(p=>p.value===lane));return {x:o.x/32,y:o.y/32,w:o.width/32,h:o.height/32}}
 const inside=(z,p)=>p.x>=z.x&&p.x<z.x+z.w&&p.y>=z.y&&p.y<z.y+z.h
+
+// The old deck presets: n % of Wmax in plate steps (down below 90 %, up from 90 %), capped at the load limit.
+const presetKg=(c,e,n)=>{
+  const max=Math.floor(b.maxLoad*maxKg(c,e)/b.kgStep)*b.kgStep, s=maxKg(c,e)*n/100/b.kgStep
+  return Math.min(max,Math.max(1,n>=90?Math.ceil(s):Math.floor(s))*b.kgStep)
+}
 
 async function open(viewport={width:960,height:540}){
   const page=await browser.newPage({viewport,hasTouch:true})
@@ -129,7 +135,11 @@ async function open(viewport={width:960,height:540}){
   }
   t.set=async({move,preset,reps,kg})=>{
     if(move)await t.tap(`[data-do=exercise][data-value=${move}]`)
-    if(preset)await t.tap(`[data-do=preset][data-value="${preset}"]`)
+    // The deck has no % presets any more: a preset is a target weight reached with the kg stepper.
+    if(preset&&kg===undefined){
+      const {c,e}=await t.g(g=>({c:g.c,e:g.panel.exercise.id}))
+      kg=presetKg(c,exercises.find(x=>x.id===e),preset)
+    }
     if(kg!==undefined)for(let i=0;i<200;i++){
       const now=await t.g(g=>g.panel.kg);if(now===kg)break
       await t.tap(`[data-do=kg][data-value="${now<kg?1:-1}"]`)
@@ -216,22 +226,33 @@ const flows={
   async lockedMoves(){
     const t=await open()
     const at={rack:'rack-1',bench:'bench-5',platform:'platform-2',press:'press-1',dumbbells:'dumbbells-2',cable:'cable-cross',extension:'extension-1'}
+    const rank=['open','stiff','unbendable','locked']
     for(const c of chars){
       if(c!==chars[0]){await t.tap('[data-do=pause]');await t.finish();await t.tap('[data-do=again]')}
       await t.start(c.id);await t.quiet()
       for(const [station,name] of Object.entries(at)){
         await t.station(name)
         const moves=exercises.filter(e=>e.station===station)
-        const open=moves.filter(e=>c.L>=e.mobility)
         for(const e of moves){
-          const btn=t.page.locator(`[data-do=exercise][data-value=${e.id}]`)
-          assert.equal(await btn.isDisabled(),c.L<e.mobility,`${c.id} ${e.id} lock`)
-          if(c.L<e.mobility)assert((await btn.innerText()).includes(`Liikkuvuus ei riitä (${e.mobility})`))
+          const btn=t.page.locator(`[data-do=exercise][data-value=${e.id}]`), r=reach(c,e), text=await btn.innerText()
+          // Deadlift, squat, snatch and jerk are selectable for everyone; the rest keep the lock rule.
+          if(['deadlift','squat','snatch','jerk'].includes(e.id))assert.notEqual(r,'locked',`${c.id} ${e.id} available`)
+          assert.equal(r,c.L>=e.mobility?'open':e.stiff==='risk'?'stiff':e.stiff==='fail'?'unbendable':'locked')
+          assert.equal(await btn.isDisabled(),r==='locked',`${c.id} ${e.id} lock`)
+          assert.equal(text.includes(`Liikkuvuus ei riitä (${e.mobility})`),r==='locked',`${c.id} ${e.id} lock text`)
+          assert.equal(text.includes('jäykkä'),r==='stiff'||r==='unbendable',`${c.id} ${e.id} stiff hint`)
         }
+        const best=moves.reduce((x,e)=>rank.indexOf(reach(c,e))<rank.indexOf(reach(c,x))?e:x)
         const pressed=await t.page.locator('[data-do=exercise][aria-pressed=true]').getAttribute('data-value')
-        assert.equal(pressed,(open[0]??moves[0]).id,`${c.id} default at ${station}`)
-        assert.equal(await t.page.locator('[data-do=lift]').isDisabled(),!open.length,`${c.id} lift at ${station}`)
-        if(!open.length)assert.equal(await t.page.locator('#risk').innerText(),'Liikkuvuus ei riitä')
+        assert.equal(pressed,best.id,`${c.id} default at ${station}`)
+        assert.equal(await t.page.locator('[data-do=lift]').isDisabled(),reach(c,best)==='locked',`${c.id} lift at ${station}`)
+        // Risk on the deck is the shared risk(): extra for stiff lifts, 100 % for unbendable ones.
+        for(const e of moves.filter(e=>reach(c,e)!=='locked')){
+          await t.set({move:e.id})
+          const {kg,reps,state}=await t.g(g=>({kg:g.panel.kg,reps:g.panel.reps,state:g.state}))
+          assert.equal(await t.page.locator('#risk').innerText(),`Riski ${Math.round(risk(c,e,kg,reps,state.energy,state.boost)*100)} %`,`${c.id} ${e.id} risk`)
+          if(reach(c,e)==='unbendable')assert.equal(await t.page.locator('#risk').innerText(),'Riski 100 %')
+        }
         await t.tap('[data-do=dismiss]')
       }
       assert.equal((await t.S()).log.length,0)
@@ -239,17 +260,42 @@ const flows={
     await t.close()
   },
 
+  // Snatch and jerk below their mobility always fail, with the "can't bend" line, even on a lucky draw.
+  async unbendable(){
+    const t=await open();await t.start('make');await t.quiet();await t.outcome(true)
+    const make=character('make')
+    for(const move of ['snatch','jerk']){
+      await t.until(g=>!g.busy&&g.elapsed>=g.frozen,10000)
+      await t.station('platform-2')
+      await t.lift({move,preset:90,reps:2})
+      const s=await t.S(), lift=s.log.filter(a=>a.kind==='lift').at(-1)
+      assert.equal(lift.exercise,move);assert.equal(lift.success,false,`${move} always fails`)
+      const said=(await t.events()).said.filter(e=>e.id==='make').at(-1)
+      assert.equal(said.msg,'En mä taivu tähän!')
+      assert.equal(reach(make,exercises.find(e=>e.id===move)),'unbendable')
+    }
+    // Deadlift is stiff for Make but can still succeed.
+    await t.until(g=>!g.busy,10000)
+    await t.station('platform-2');await t.lift({move:'deadlift',preset:50,reps:2})
+    assert.equal((await t.S()).log.filter(a=>a.kind==='lift').at(-1).success,true)
+    assert.notEqual((await t.events()).said.filter(e=>e.id==='make').at(-1).msg,'En mä taivu tähän!')
+    await t.tap('[data-do=pause]');await t.finish()
+    const {log}=await checkBreakdown(t,'make')
+    assert.equal(log.filter(a=>a.kind==='lift').length,3)
+    await t.close()
+  },
+
   async movesAndPresets(){
     const t=await open();await t.start('jonna');await t.quiet()
     const c=character('jonna'),[curl,raise]=['curl','raise'].map(id=>exercises.find(e=>e.id===id))
     const max=e=>Math.floor(b.maxLoad*maxKg(c,e)/b.kgStep)*b.kgStep
-    const preset=(e,n)=>{const s=maxKg(c,e)*n/100/b.kgStep;return Math.min(max(e),Math.max(1,n>=90?Math.ceil(s):Math.floor(s))*b.kgStep)}
+    const preset=(e,n)=>presetKg(c,e,n)
     const kg=()=>t.g(g=>g.panel.kg), reps=async()=>Number(await t.page.locator('#reps').innerText())
     await t.station('dumbbells-2')
+    // No % presets on the compact deck; the first visit starts at 75 % of Wmax.
+    assert.equal(await t.page.locator('[data-do=preset]').count(),0)
     assert.equal(await kg(),preset(curl,75));assert.equal(await reps(),8)
-    assert.equal(await t.page.locator('[data-do=preset][data-value="75"]').getAttribute('aria-pressed'),'true')
-    for(const n of [50,90,100,75]){await t.set({preset:n});assert.equal(await kg(),preset(curl,n),`preset ${n}`)}
-    await t.set({preset:90,reps:11})
+    await t.set({preset:90,reps:11});assert.equal(await kg(),preset(curl,90))
     // Bounds disable their buttons.
     await t.set({kg:max(curl)});assert(await t.page.locator('[data-do=kg][data-value="1"]').isDisabled())
     await t.set({kg:b.kgStep});assert(await t.page.locator('[data-do=kg][data-value="-1"]').isDisabled())
