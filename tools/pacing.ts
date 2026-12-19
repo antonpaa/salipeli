@@ -13,7 +13,7 @@ import b from '../shared/balance.json'
 import { exercises, maxKg, mulberry32, replay, risk, scoreLimit } from '../shared/scoring'
 import { characters, groups, type Action, type Character, type Exercise, type Group, type Lift, type Result } from '../shared/types'
 import { Crowd, type Visitor } from '../game/crowd'
-import { distance, move, spot, kindOf, project, route, inHazard, hazardTiles, key, same, stations, WORLD, type Point } from '../game/floor'
+import { distance, move, spot, kindOf, project, route, inHazard, same, stations, WORLD, type Point } from '../game/floor'
 
 // ---------------------------------------------------------------- arguments
 const argv = process.argv.slice(2).filter(a => a !== '--')
@@ -198,7 +198,7 @@ export function simulate(c: Character, strat: Strategy, seed: number, think: Thi
   function go(station: string) {
     const v = crowd.busy(station)
     if (v) return false
-    target = station; path = route(pos, spot(station), crowd.avoid(now))
+    target = station; path = route(pos, spot(station))
     if (!path.length) { if (!same({ x: Math.round(pos.x), y: Math.round(pos.y) }, spot(station))) throw new Error('unreachable station ' + station); arrive() } else mode = 'walk'
     return true
   }
@@ -241,23 +241,13 @@ export function simulate(c: Character, strat: Strategy, seed: number, think: Thi
     if (frozen && now >= frozen) frozen = 0
     // movement, with optional attentive stop before the telegraphed zone
     if (path.length && !frozen) {
-      const phase = crowd.phase(now)
-      const probe = { ...pos }; move(probe, [...path], dt * 0.0044)
-      if (phase !== 'idle' && eventAttentive && !inHazard(pos, crowd.lane) && inHazard(probe, crowd.lane)) r.haltMs += dt
-      else { move(pos, path, dt * 0.0044); r.walkMs += dt; if (!path.length) arrive() }
+      // The danger zone is hidden: the player walks straight through.
+      move(pos, path, dt * 0.0044); r.walkMs += dt; if (!path.length) arrive()
     } else if (frozen) r.frozenMs += dt
     crowd.update(now, dt, target || place)
     const phase = crowd.phase(now)
-    if (phase !== lastPhase) {
-      if (phase === 'warning') {
-        liftEvent++; eventAttentive = me() < strat.attentive
-        // Like Workout.etiquette: re-route around the lane that just lit up if the path crosses it.
-        const zone = hazardTiles(crowd.lane), goal = path.at(-1)
-        if (goal && path.some(p => zone.has(key(p)))) path = route(pos, goal, zone)
-      }
-      lastPhase = phase
-    }
-    if (phase === 'active' && inHazard(pos, crowd.lane) && !busy() && now - crossed >= b.cooldownMs) {
+    if (phase !== lastPhase) { if (phase === 'warning') liftEvent++; lastPhase = phase }
+    if (crowd.exposed(now) && inHazard(pos, crowd.lane) && !busy() && now - crossed >= b.cooldownMs) {
       crossed = now; frozen = now + b.freezeMs; apply({ kind: 'cross', at: now }); r.crossings++
       note(now, `crossed the platform zone -100 (score ${state.score})`)
     }
