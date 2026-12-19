@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { Crowd, spots } from '../game/crowd'
 import { distance, spot, stations, lanes, inHazard, passable, hazardTiles, key } from '../game/floor'
 import { mulberry32 } from '../shared/scoring'
+import { seated } from '../game/room'
 
 it('protects player stations and telegraphs each platform lift before it starts',()=>{
   const crowd=new Crowd(mulberry32(8574),()=>{})
@@ -65,6 +66,8 @@ it('seats the phone scroller and sends the mirror visitor to the mirror',()=>{
     if(phone.state==='train'&&phone!==crowd.lifting)seats.add(phone.station)
     if(mirror.state==='train')mirrors.add(mirror.station)
   }
-  for(const s of seats)expect(s).toMatch(/^(flatbench|bench|press|cable|extension)/)
+  // Only where the room art has a seat for the sitting phone pose.
+  expect(seats.size).toBeGreaterThan(0)
+  for(const s of seats)expect(seated(s),s).toBe(true)
   expect(mirrors.has('mirror')).toBe(true)
 })

@@ -2,6 +2,7 @@ import { spot, distance, stations, uses, lanes, route, move, hazardTiles, passab
 import b from '../shared/balance.json'
 import fi from './fi.json'
 import { exercises } from '../shared/scoring'
+import { seated as hasSeat } from './room'
 
 type Role=keyof typeof fi.npc
 type State='rest'|'walk'|'train'|'wait'
@@ -15,8 +16,8 @@ function visitor(id:Role,pos:Point,until:number):Visitor{
 // Everything a visitor may use: player stations (except the platform lanes and the bar) and NPC equipment.
 const all=[...stations,...uses].filter(s=>s.kind!=='platform')
 // The phone scroller only sits where the room has a seat.
-const seats=all.filter(s=>['flatbench','bench'].includes(s.kind)).map(s=>s.name)
-const seated=all.filter(s=>['flatbench','bench','press','cable','extension'].includes(s.kind)).map(s=>s.name)
+const seated=all.filter(s=>hasSeat(s.name)).map(s=>s.name)
+const seats=seated.filter(n=>['flatbench','bench'].includes(kindOf(n)))
 // Home kinds per role; the rest of the time anything goes.
 const likes:Partial<Record<Role,string[]>>={lifter:['rack','bench','dumbbells','cable'],pena:['dumbbells','pulldown','shoulderpress','cable','bench']}
 const of=(kinds:string[])=>all.filter(s=>kinds.includes(s.kind)).map(s=>s.name)

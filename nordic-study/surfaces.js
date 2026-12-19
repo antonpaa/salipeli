@@ -6,8 +6,8 @@ export function paint(w,h,fn){
  const c=canvas.getContext('2d');fn(c,w,h)
  const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=8;return texture
 }
-export function oak(c,w,h){
- const count=52,dy=h/count
+export function oak(c,w,h,count=52){
+ const dy=h/count
  c.fillStyle='#a38a73';c.fillRect(0,0,w,h)
  for(let j=0;j<count;j++){
   let x=-rnd()*750

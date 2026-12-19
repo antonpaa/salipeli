@@ -1,0 +1,135 @@
+// The 240 m² gym room (gym-240.json): baked background chunks + depth-sorted equipment pieces.
+// Source: nordic-study/room240.js, baked by `node nordic-study/bake.mjs` into game/art/room240/.
+//
+// World contract (shared with floor.ts): a game point (x,y) is a tile centre; its screen position is
+//   (OX + (x−y)·KX, OY + (x+y)·KY) in logical px of a WORLD[0]×WORLD[1] world.
+//
+// Depth rule: everything on the floor sorts by the screen y of its ground point, depthFor(x,y).
+// - Actors: depthFor(feet) (+ Stance.depth on a machine).
+// - Equipment is cut into one piece per footprint tile; a piece sorts at depthFor of the tile centre − 0.5,
+//   so an actor in a neighbouring tile is correctly in front of / behind it, even for long items.
+// - A tile that holds a station/use point is cut once more by the plane x+y = i+j through that point:
+//   the back half sorts half a tile behind, the front half half a tile ahead of a body standing there
+//   (e.g. the resting barbell in front of the lifter's shins, cage uprights in front of a squatter).
+// - The glass partition sorts on its own line (y = 5.5) so the back room stays behind it.
+import type Phaser from 'phaser'
+import data from './art/room240/room240.json'
+import map from './gym-240.json'
+import { OX, OY, TW as KX, TH as KY, WORLD, BACKGROUND_DEPTH, project, depthFor } from './floor'
+
+// floor.ts owns the world constants; the bake writes the ones it used into meta (checked in tests/room.test.ts).
+export { OX, OY, KX, KY, WORLD, BACKGROUND_DEPTH, project, depthFor }
+export type { Point } from './floor'
+const SCALE=data.meta.scale
+const urls=import.meta.glob('./art/room240/*.webp',{eager:true,query:'?url',import:'default'}) as Record<string,string>
+const url=(file:string)=>urls['./art/room240/'+file]
+const key=(kind:'bg'|'atlas',i:number)=>`room240:${kind}:${i}`
+
+export function loadRoom(scene:Phaser.Scene){
+  data.background.forEach((c,i)=>{if(!scene.textures.exists(key('bg',i)))scene.load.image(key('bg',i),url(c.file))})
+  data.pages.forEach((p,i)=>{if(!scene.textures.exists(key('atlas',i)))scene.load.atlas(key('atlas',i),url(p.file),p.atlas)})
+}
+/** Warm the HTTP cache (e.g. while the roster is open). */
+export function prefetchRoom(){for(const f of [...data.background,...data.pages])new Image().src=url(f.file)}
+
+export type Piece=Phaser.GameObjects.Image&{room:typeof data.pieces[number]}
+export type Room={
+  pieces:Piece[]
+  /** Hide the resting barbell / moving roller of a station while a body animates its own. */
+  setInUse(station:string,on:boolean):void
+  /** Hide pieces outside a world rect (logical px; e.g. the camera View plus a margin). Call when the camera moves. */
+  cull(view:{x:number;y:number;w:number;h:number}):void
+  destroy():void
+}
+export function buildRoom(scene:Phaser.Scene):Room{
+  const background=data.background.map((c,i)=>scene.add.image(c.x,c.y,key('bg',i)).setOrigin(0).setDisplaySize(c.w,c.h).setDepth(BACKGROUND_DEPTH))
+  const pieces=data.pieces.map(p=>{
+    const img=scene.add.image(p.x,p.y,key('atlas',p.page),p.frame).setOrigin(0).setScale(1/SCALE).setDepth(depthFor(p.key,0)-.5) as Piece
+    img.room=p
+    return img
+  })
+  const inUse=new Set<string>()
+  return {
+    pieces,
+    setInUse(station,on){
+      if(on===inUse.has(station))return
+      if(on)inUse.add(station);else inUse.delete(station)
+      for(const p of pieces)if(p.room.role==='bar'&&p.room.station===station)p.setVisible(!on)
+    },
+    cull(view){
+      // A small margin covers camera shake and the one-frame lag between update and render.
+      const m=24, v={x:view.x-m,y:view.y-m,right:view.x+view.w+m,bottom:view.y+view.h+m}
+      for(const p of pieces){
+        if(p.room.role==='bar'&&inUse.has(p.room.station!))continue
+        p.setVisible(p.room.x<v.right&&p.room.x+p.room.w>v.x&&p.room.y<v.bottom&&p.room.y+p.room.h>v.y)
+      }
+      for(const [i,b] of background.entries()){const c=data.background[i];b.setVisible(c.x<v.right&&c.x+c.w>v.x&&c.y<v.bottom&&c.y+c.h>v.y)}
+    },
+    destroy(){for(const o of [...background,...pieces])o.destroy()}
+  }
+}
+
+// ---------- Stations and body placement ----------
+type Obj=typeof map.layers[number]['objects'][number]
+const prop=(o:Obj,name:string)=>(o as {properties?:{name:string,value:unknown}[]}).properties?.find(p=>p.name===name)?.value
+const models=new Map(data.items.flatMap(it=>it.stations.map(s=>[s.name,it.model] as const)))
+export const spots=map.layers[0].objects.filter(o=>o.type==='station'||o.type==='use').map(o=>{
+  const kind=String(prop(o,'kind'))
+  return {name:o.name,type:o.type,kind,model:models.get(o.name)??kind,front:String(prop(o,'front')) as Front,x:o.x/32,y:o.y/32}
+})
+export type Front='n'|'s'|'e'|'w'
+export const isRoomStation=(name:string)=>spots.some(s=>s.name===name)
+
+/** Body offset (logical px from the station anchor's screen point), facing and depth bias on the machine.
+ * The foot ring stays on the anchor; only the body moves. depth is added to depthFor(anchor). */
+export type Stance={dx:number;dy:number;left?:boolean;depth?:number}
+type Table=Partial<Record<string,Stance>>
+// Measured on the 240 bake (tests/room.mjs → /tmp/salipeli-l2-caps/stance-*.png), keyed by kind and approach side.
+// An exercise pose or 'phone' (sitting NPC) uses its own entry; '*' covers other standing poses (idle, flex, idles);
+// walk/down never get a stance.
+const tile=(x:number,y:number)=>({dx:(x-y)*KX,dy:(x+y)*KY})
+const T=(x:number,y:number,rest:Omit<Stance,'dx'|'dy'>={},lift=0):Stance=>{const t=tile(x,y);return {...rest,dx:t.dx,dy:t.dy-lift}}
+const over=KY*.75 // ahead of the anchor tile's front half, still behind the next tile
+const seat=(h:number)=>Math.round(h*46.83) // px per unit of height above the floor
+// Keys: kind:model:front, falling back to kind:front.
+const stances:Record<string,Table>={
+  'bench:flat:n':{bench:T(0,.55,{left:false,depth:over},3),phone:T(0,.3,{left:true,depth:over},4)},
+  'bench:incline:n':{bench:T(0,.55,{left:false,depth:over},5),phone:T(0,.3,{left:true,depth:over},4)},
+  'bench:flat:e':{bench:T(-.4,0,{left:true,depth:over}),phone:T(-.4,0,{left:true,depth:over})},
+  'press:legpress:s':{press:T(.1,-.25,{left:false,depth:over}),phone:T(0,-.2,{left:false,depth:over})},
+  'press:hack:n':{press:T(.1,.95,{left:false,depth:KY*1.75},-3),phone:T(0,1,{left:false,depth:KY*1.75})},
+  'extension:n':{extension:T(-.45,-.4,{left:true,depth:over}),phone:T(-.45,-.4,{left:true,depth:over})},
+  'cable:low:s':{row:T(0,.05,{left:false,depth:over},6),twist:T(0,.1,{left:false}),crunch:T(0,.15,{left:false}),phone:T(0,.05,{left:false,depth:over},2)},
+  // Crossover and high pulley: standing work in front of the stack; the row sits on the floor facing the pulley.
+  'cable:s':{row:T(0,.05,{left:false}),twist:T(0,.1,{left:false}),crunch:T(0,.15,{left:false})},
+  'rack:cage:s':{squat:T(0,-.2,{left:true})},
+  'rack:cage:n':{squat:T(0,.6,{left:true,depth:KY*.6})},
+  'rack:stand:s':{squat:T(0,-.15,{left:true})},
+  // The deck height itself is added by Stage (a body steps up onto the platform over the last tile).
+  'platform:e':{snatch:T(-.15,0,{left:false}),jerk:T(-.15,0,{left:false}),deadlift:T(-.15,0,{left:false}),'*':T(-.15,0,{})},
+  // NPC equipment ('use' points): seats for the sitting phone pose, decks for standing idles.
+  'flatbench:w':{phone:T(0,.3,{left:true,depth:over},seat(.35))},
+  'flatbench:e':{phone:T(0,.3,{left:false,depth:over},seat(.35))},
+  'pulldown:n':{phone:T(0,.5,{left:false,depth:KY*1.2},seat(.3))},
+  'shoulderpress:n':{phone:T(0,.25,{left:true,depth:KY},seat(.35))},
+  'abcrunch:w':{phone:T(1.3,.5,{left:false,depth:KY*2.2},seat(.35))},
+  'abbench:w':{phone:T(1,.5,{left:false,depth:KY*1.9},seat(.45))},
+  'calf:w':{'*':T(1.25,.5,{left:false,depth:KY*2.2},seat(.17))},
+  'hipthrust:s':{phone:T(.5,-.2,{left:false,depth:KY*1.3},seat(.15))},
+  'bike:w':{phone:T(0,1,{left:false,depth:KY*1.4},seat(.85))},
+  'rower:s':{phone:T(-.25,0,{left:false,depth:over},-5)}, // the rail seat is lower than a chair
+  'treadmill:n':{'*':T(0,0,{left:false,depth:over},seat(.23))},
+  'elliptical:n':{'*':T(0,0,{left:false,depth:over},seat(.32))},
+  'elliptical:s':{'*':T(0,0,{left:false,depth:over},seat(.32))},
+}
+const table=(station:string)=>{
+  const s=spots.find(s=>s.name===station)
+  return s&&(stances[`${s.kind}:${s.model}:${s.front}`]??stances[`${s.kind}:${s.front}`])
+}
+/** True when the station has a seat for the sitting phone pose (NPC scrollers should only pick these). */
+export const seated=(station:string)=>!!table(station)?.phone
+export function stance(pose:string,station:string):Stance|undefined{
+  const t=table(station)
+  const v=t&&(t[pose]??(pose==='walk'||pose==='down'?undefined:t['*']))
+  return v&&{...v,dx:Math.round(v.dx),dy:Math.round(v.dy)}
+}

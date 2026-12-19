@@ -7,7 +7,7 @@ import fi from './fi.json'
 import { $, ui } from './view'
 import { music, fx } from './audio'
 import { headsUp, Panel, score, moveTitle, placeLabels, markArea } from './hud'
-import { Stage, loadRoom } from './stage'
+import { Stage, loadRoom, OVERLAY } from './stage'
 import { Crowd, type Visitor } from './crowd'
 import { Camera } from './camera'
 import { distance, move, route, same, tile, spot, project, unproject, stations, walkable, stationAt, hazardOf, hazardTiles, inHazard, areas, areaCentre, inBox, key, type Point } from './floor'
@@ -53,6 +53,7 @@ export class Workout extends Phaser.Scene {
   private count=-1
   private isPaused=false
   private finished=false
+  private culled={x:NaN,y:NaN,z:NaN}
   constructor(readonly c:Character,readonly complete:Finish){
     super('Gym');this.state=replay(c,[],0);this.panel=new Panel(c)
   }
@@ -182,7 +183,7 @@ export class Workout extends Phaser.Scene {
   private drop(){
     // Roll towards the middle of the screen.
     const p=project(this.pos),direction=this.cam.toScreen(p).x>480?-1:1
-    const disc=this.add.container(p.x,p.y-28,[this.add.circle(0,0,13,0x141129),this.add.circle(0,0,10,0xff505c),this.add.circle(0,0,4,0x17142d),this.add.rectangle(0,-7,4,4,0xffdb6a)]).setDepth(592)
+    const disc=this.add.container(p.x,p.y-28,[this.add.circle(0,0,13,0x141129),this.add.circle(0,0,10,0xff505c),this.add.circle(0,0,4,0x17142d),this.add.rectangle(0,-7,4,4,0xffdb6a)]).setDepth(OVERLAY.stars)
     this.plate={start:this.elapsed,origin:p,direction,disc}
   }
   private roll(){
@@ -235,7 +236,9 @@ export class Workout extends Phaser.Scene {
     this.etiquette(phase)
     this.cam.locked=!!this.panel.open
     this.cam.update(dt,this.body(),!!this.panel.open)
-    const view=this.cam.view, centre=unproject({x:view.x+view.w/2,y:view.y+view.h/2})
+    const view=this.cam.view
+    if(view.x!==this.culled.x||view.y!==this.culled.y||view.z!==this.culled.z){this.culled=view;this.art.room.cull(view)}
+    const centre=unproject({x:view.x+view.w/2,y:view.y+view.h/2})
     markArea(areas.find(a=>inBox(a,centre))?.name??'')
     if(this.panel.open&&this.count!==this.crowd.viewers(this.pos,now).length)this.refresh()
     if(this.comboUntil<now&&$('#combo').textContent)$('#combo').textContent=''
