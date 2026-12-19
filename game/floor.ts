@@ -13,8 +13,13 @@ export const WORLD={width:1760,height:1060}
 export const project=({x,y}:Point)=>({x:OX+(x-y)*TW,y:OY+(x+y)*TH})
 export const unproject=({x,y}:Point)=>{const a=(x-OX)/TW,b=(y-OY)/TH;return {x:(a+b)/2,y:(b-a)/2}}
 export const tile=(p:Point)=>{const t=unproject(p);return {x:Math.round(t.x),y:Math.round(t.y)}}
-/** Display depth for anything standing on the floor at world y (actors, equipment sprites). */
-export const depth=(y:number)=>100+y/10
+// ── Depth contract ──
+// Everything on the floor sorts by the screen y of its ground point: depthFor(tile) = project(tile).y.
+// World depths therefore stay inside [BACKGROUND_DEPTH, WORLD.height + a few tiles); anything that must sit
+// above the whole world (bubbles, score pops, hazard overlay, arrows) uses OVERLAY_DEPTH and up.
+export const depthFor=(x:number,y:number)=>OY+(x+y)*TH
+export const BACKGROUND_DEPTH=-1000
+export const OVERLAY_DEPTH=2000
 
 type Value=string|number|boolean
 interface Raw{name:string;type:string;x:number;y:number;width?:number;height?:number;point?:boolean;polygon?:Point[];polyline?:Point[];properties?:{name:string;value:Value}[]}

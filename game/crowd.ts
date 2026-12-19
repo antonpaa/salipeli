@@ -2,6 +2,7 @@ import { spot, same, distance, stations, uses, lanes, route, move, hazardTiles, 
 import b from '../shared/balance.json'
 import fi from './fi.json'
 import { exercises } from '../shared/scoring'
+import { seated, stance } from './room'
 
 export type Role='lifter'|'fan'|'phone'|'mirror'|'pena'|'runner'|'calis'|'bro'|'pt'|'client'|'stretch'
 type State='rest'|'walk'|'train'|'wait'|'cool'
@@ -54,12 +55,15 @@ export const profiles:Record<Role,Profile>={
 const roles=Object.keys(profiles) as Role[]
 const places=Object.fromEntries(roles.map(r=>[r,[...of(profiles[r].kinds),...profiles[r].names??[]]])) as Record<Role,string[]>
 const alts=Object.fromEntries(roles.map(r=>[r,profiles[r].alt?of(profiles[r].alt!):everything])) as Record<Role,string[]>
+// The phone scroller only sits where the room art has a seat (room.ts seated()).
+places.phone=places.phone.filter(seated);alts.phone=alts.phone.filter(seated)
 const homes=Object.fromEntries(roles.map(r=>{
   const a=areas.find(a=>a.name===profiles[r].home)
   const own=a?spots.filter(s=>inBox(a,s)):[]
   return [r,own.length?own:spots]
 })) as Record<Role,Point[]>
 // Poses on NPC equipment the room art has no stance for: cardio keeps walking cadence, calisthenics hangs or stands.
+const lying=new Set(['bench','press','row','extension','phone'])
 const onKind:Record<string,string>={treadmill:'walk',elliptical:'walk',flatbench:'bench',pullup:'stretch-reach',wallbars:'stretch-reach',dip:'pose-lat'}
 const lines=fi.npc as Record<string,string|string[]|string[][]>
 const chatter=fi.npc.chat as string[][]
@@ -139,9 +143,12 @@ export class Crowd {
   private setMs(v:Visitor){return (4000+this.rnd()*4200)*(profiles[v.id].long??1)}
   private poseAt(v:Visitor,station:string){
     if(station==='mirror')return this.pick(profiles.mirror.show!)
-    if(v.id==='phone')return 'phone'
+    if(v.id==='phone')return seated(station)?'phone':'scroll'
     const kind=kindOf(station)
-    return onKind[kind]??exercises.find(e=>e.station===kind)?.id??'idle'
+    const pose=onKind[kind]??exercises.find(e=>e.station===kind)?.id??'idle'
+    // The room's placement wins; without one, sit on the machine's seat (room.ts seated()) or stand.
+    if(stance(pose,station))return pose
+    return seated(station)?'phone':lying.has(pose)?'idle':pose
   }
   private rest(v:Visitor,now:number){
     v.state='rest';v.station=''
