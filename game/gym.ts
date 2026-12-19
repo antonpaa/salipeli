@@ -259,7 +259,7 @@ export class Workout extends Phaser.Scene {
     }
     const still=!this.path.length&&!this.panel.open&&!this.busy&&!this.frozen&&this.poseUntil<=now
     const fidget=this.fidget.update(now,still)
-    if(!seen(this.pos)){this.art.hide(this.c.id);return}
+    if(!seen(this.pos)){this.art.hide(this.c.id,true);return}
     const energy=this.state.energy,share=energy/b.maxEnergy,fatigue=share>.6?0:share>=.35?1:share>=.15?2:3
     const pose=this.collapsed?'down':this.active?.lift.exercise??(this.frozen?'idle':this.path.length?'walk':this.poseUntil>now?this.pose:fidget||'idle')
     const f=this.active?frame(now-this.active.lift.at,b.repMs):frame(now,pose==='walk'?510:1100)

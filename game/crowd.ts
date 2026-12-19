@@ -130,8 +130,9 @@ export class Crowd {
     if(v.id==='phone')return seated(station)?'phone':'scroll'
     const kind=kindOf(station)
     const pose=onKind[kind]??exercises.find(e=>e.station===kind)?.id??'idle'
-    // Seated and lying poses need the room's placement on that machine; otherwise stand beside it.
-    return stance(pose,station)||!lying.has(pose)?pose:'idle'
+    // The room's placement wins; without one, sit on the machine's seat (room.ts seated()) or stand.
+    if(stance(pose,station))return pose
+    return seated(station)?'phone':lying.has(pose)?'idle':pose
   }
   private rest(v:Visitor,now:number){
     v.state='rest';v.station=''

@@ -136,22 +136,10 @@ function mirror(p,start,len,bottom,height){
  slats(p,0,.6);slats(p,11.4,12);cap(p,12);post(p,0)
  glazing(p,.6,10.8,2.3,8,.32)
 }
-// ---------- Floor paint ----------
+// ---------- Floor ----------
+// The platform danger segment (map type 'paint') is game logic only: nothing is painted on the floor (owner decision).
 {
- const s=named('paint','strip'),x0=s.x-.5,z0=s.y-.5,w=s.width,d=s.height
- const tex=paint(400,2000,(c,W,Hh)=>{
-  c.fillStyle='#c4432f';c.fillRect(0,0,W,Hh)
-  c.save();c.globalAlpha=.9;c.strokeStyle='#f7efe0';c.lineWidth=14
-  c.strokeRect(14,14,W-28,Hh-28);c.restore()
-  c.fillStyle='rgba(255,246,228,.22)';for(let y=-W;y<Hh;y+=90){c.beginPath();c.moveTo(0,y);c.lineTo(W,y+W*.55);c.lineTo(W,y+W*.55+34);c.lineTo(0,y+34);c.fill()}
-  c.save();c.translate(W/2,Hh/2);c.rotate(-pi/2);c.fillStyle='#fff8ea';c.font='900 150px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText('ÄLÄ KULJE EDESTÄ',0,8,Hh*.86);c.restore()
-  // Worn paint.
-  for(let i=0;i<2600;i++){c.fillStyle=`rgba(120,40,30,${Math.random()*.12})`;c.fillRect(Math.random()*W,Math.random()*Hh,2+Math.random()*9,1+Math.random()*3)}
- })
- const m=plane(root,x0+w/2,.004,z0+d/2,w,d,tex);m.rotation.x=-H;m.receiveShadow=true
-}
-{
- const tex=paint(300,600,(c,W,Hh)=>{c.fillStyle='#2b3434';c.fillRect(0,0,W,Hh);c.strokeStyle='#4b5856';c.lineWidth=10;c.strokeRect(14,14,W-28,Hh-28);c.save();c.translate(W/2,Hh/2);c.rotate(pi/2);c.fillStyle='#d8cdb2';c.font='700 64px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText('TERVETULOA',0,0,Hh*.8);c.restore()})
+ const tex=paint(300,600,(c,W,Hh)=>{c.fillStyle='#2b3434';c.fillRect(0,0,W,Hh);c.strokeStyle='#4b5856';c.lineWidth=10;c.strokeRect(14,14,W-28,Hh-28)}) // plain entrance mat, no text
  const m=plane(root,28.85,.006,9,1.1,2.4,tex);m.rotation.x=-H
 }
 // ---------- Equipment ----------

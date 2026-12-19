@@ -1,6 +1,6 @@
 import Phaser from 'phaser'
 import { body } from './art/athlete'
-import { project, depthFor, kindOf, lanes, WORLD, TW, TH, BACKGROUND_DEPTH, OVERLAY_DEPTH, type Point, type Box } from './floor'
+import { project, depthFor, kindOf, lanes, WORLD, BACKGROUND_DEPTH, OVERLAY_DEPTH, type Point, type Box } from './floor'
 import type { View } from './camera'
 import { buildRoom, stance, type Room } from './room'
 import { exercises } from '../shared/scoring'
@@ -14,7 +14,7 @@ const lifts=new Set(exercises.map(e=>e.id))
 const DECK=6
 // Draw order. World: background < floor marks (path) < equipment pieces and actors, by depthFor(ground point).
 // Overlays sit above every world depth.
-const Z={marks:BACKGROUND_DEPTH+1,hazard:OVERLAY_DEPTH,details:OVERLAY_DEPTH+10,stars:OVERLAY_DEPTH+20,pop:OVERLAY_DEPTH+30,bubble:OVERLAY_DEPTH+40}
+const Z={marks:BACKGROUND_DEPTH+1,details:OVERLAY_DEPTH+10,stars:OVERLAY_DEPTH+20,pop:OVERLAY_DEPTH+30,bubble:OVERLAY_DEPTH+40}
 export const OVERLAY=Z
 export class Stage {
   private actors=new Map<string,Phaser.GameObjects.Image>()
@@ -66,8 +66,6 @@ export class Stage {
   }
   /** Floor marks: path dots and the goal ring (under all equipment). */
   private marks:Phaser.GameObjects.Graphics
-  /** Lane hazard overlay, above the world so it is never hidden behind the platform. */
-  private hazard:Phaser.GameObjects.Graphics
   /** Per actor: contact shadow, player ring and aura, sorted just behind its body. */
   private feet=new Map<string,Phaser.GameObjects.Graphics>()
   /** Station whose resting bar/handle an actor is animating (hidden in the room meanwhile). */
@@ -79,7 +77,6 @@ export class Stage {
   constructor(private scene:Phaser.Scene){
     this.room=buildRoom(scene)
     this.marks=scene.add.graphics().setDepth(Z.marks)
-    this.hazard=scene.add.graphics().setDepth(Z.hazard)
     this.details=scene.add.graphics().setDepth(Z.details)
     scene.events.once('destroy',()=>{
       for(const key of this.frames)this.release(key)
@@ -87,9 +84,10 @@ export class Stage {
       this.room.destroy()
     })
   }
-  clear(){this.marks.clear();this.hazard.clear();this.details.clear()}
+  clear(){this.marks.clear();this.details.clear()}
   /** Hide an actor that is outside the camera view (no body frame is rendered for it). */
-  hide(id:string){
+  hide(id:string,player=false){
+    if(player)this.room.reveal(undefined,0)
     this.actors.get(id)?.setVisible(false);this.castShadows.get(id)?.setVisible(false);this.feet.get(id)?.setVisible(false)
     this.use(id,'')
   }
@@ -100,18 +98,9 @@ export class Stage {
     if(was)this.room.setInUse(was,false)
     if(station){this.room.setInUse(station,true);this.using.set(id,station)}else this.using.delete(id)
   }
-  floor(path:Point[],phase:string,now:number,zone?:Box){
-    if(phase!=='idle'&&zone){
-      const g=this.hazard
-      const warning=phase==='warning'
-      const col=warning&&(reduced||now%500<250)?0xffcf35:0xff365f
-      g.fillStyle(col,.35).lineStyle(2,col,.9)
-      for(let i=0;i<zone.w;i++)for(let j=0;j<zone.h;j++){
-        const p=project({x:zone.x+i,y:zone.y+j})
-        const points=[{x:p.x-TW,y:p.y},{x:p.x,y:p.y-TH},{x:p.x+TW,y:p.y},{x:p.x,y:p.y+TH}]
-        g.fillPoints(points,true).strokePoints(points,true)
-      }
-    }
+  /** Floor marks for the player's route. The platform danger segment is never drawn (owner decision): it stays
+   * in the map and the rules only, so phase and zone are accepted and ignored here. */
+  floor(path:Point[],_phase?:string,_now?:number,_zone?:Box){
     const g=this.marks
     path.forEach((tile,i)=>{
       const p=project(tile)
@@ -168,6 +157,8 @@ export class Stage {
     const jitter=!reduced&&fatigue===3?Math.round(Math.sin(now/31)*1.7):0
     // The player wins ties so a visitor on the same row never hides them.
     sprite.setTexture(key).setPosition(Math.round(at.x)+jitter,Math.round(at.y)+baseline).setFlipX(left).setDepth(z)
+    // Never lose the player behind a tall machine: other equipment in front of the body turns see-through.
+    if(player)this.room.reveal({x:sprite.x-sprite.displayWidth*.22,y:sprite.y-sprite.displayHeight*.85,w:sprite.displayWidth*.44,h:sprite.displayHeight*.7},z,station)
   }
   /** Per frame: bubbles follow their speaker; pinned ones (lane warnings) stay inside the view. */
   frame(view:View){

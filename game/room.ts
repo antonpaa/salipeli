@@ -39,16 +39,25 @@ export type Room={
   setInUse(station:string,on:boolean):void
   /** Hide pieces outside a world rect (logical px; e.g. the camera View plus a margin). Call when the camera moves. */
   cull(view:{x:number;y:number;w:number;h:number}):void
+  /** See-through: other items' pieces that sort in front of a body (depth) and cover its rect (logical px) fade out.
+   * `own` is the body's station: its own machine stays solid (bars in front of shins, cage uprights). */
+  reveal(rect:Rect|undefined,depth:number,own?:string):void
   destroy():void
 }
+type Rect={x:number;y:number;w:number;h:number}
+/** Equipment item of each station/use spot. */
+const itemOf=new Map(data.items.flatMap(it=>it.stations.map(s=>[s.name,it.name] as const)))
+const SEE_THROUGH=.35
 export function buildRoom(scene:Phaser.Scene):Room{
-  const background=data.background.map((c,i)=>scene.add.image(c.x,c.y,key('bg',i)).setOrigin(0).setDisplaySize(c.w,c.h).setDepth(BACKGROUND_DEPTH))
+  // Chunks overlap by one logical px so the canvas renderer never shows a hairline seam between them.
+  const background=data.background.map((c,i)=>scene.add.image(c.x,c.y,key('bg',i)).setOrigin(0).setDisplaySize(c.w+1,c.h+1).setDepth(BACKGROUND_DEPTH))
   const pieces=data.pieces.map(p=>{
     const img=scene.add.image(p.x,p.y,key('atlas',p.page),p.frame).setOrigin(0).setScale(1/SCALE).setDepth(depthFor(p.key,0)-.5) as Piece
     img.room=p
     return img
   })
   const inUse=new Set<string>()
+  let faded:Piece[]=[]
   return {
     pieces,
     setInUse(station,on){
@@ -64,6 +73,17 @@ export function buildRoom(scene:Phaser.Scene):Room{
         p.setVisible(p.room.x<v.right&&p.room.x+p.room.w>v.x&&p.room.y<v.bottom&&p.room.y+p.room.h>v.y)
       }
       for(const [i,b] of background.entries()){const c=data.background[i];b.setVisible(c.x<v.right&&c.x+c.w>v.x&&c.y<v.bottom&&c.y+c.h>v.y)}
+    },
+    reveal(rect,depth,own){
+      for(const p of faded)p.setAlpha(1)
+      faded=[]
+      if(!rect)return
+      const mine=own&&itemOf.get(own)
+      for(const p of pieces){
+        const r=p.room
+        if(r.item===mine||r.kind==='glass'||p.depth<=depth)continue
+        if(r.x<rect.x+rect.w&&r.x+r.w>rect.x&&r.y<rect.y+rect.h&&r.y+r.h>rect.y){p.setAlpha(SEE_THROUGH);faded.push(p)}
+      }
     },
     destroy(){for(const o of [...background,...pieces])o.destroy()}
   }
@@ -108,8 +128,8 @@ const stances:Record<string,Table>={
   // The deck height itself is added by Stage (a body steps up onto the platform over the last tile).
   'platform:e':{snatch:T(-.15,0,{left:false}),jerk:T(-.15,0,{left:false}),deadlift:T(-.15,0,{left:false}),'*':T(-.15,0,{})},
   // NPC equipment ('use' points): seats for the sitting phone pose, decks for standing idles.
-  'flatbench:w':{bench:T(.4,0,{left:false,depth:over}),phone:T(0,.3,{left:true,depth:over},seat(.35))},
-  'flatbench:e':{bench:T(-.4,0,{left:true,depth:over}),phone:T(0,.3,{left:false,depth:over},seat(.35))},
+  'flatbench:w':{phone:T(0,.3,{left:true,depth:over},seat(.35))},
+  'flatbench:e':{phone:T(0,.3,{left:false,depth:over},seat(.35))},
   'pulldown:n':{phone:T(0,.5,{left:false,depth:KY*1.2},seat(.3))},
   'shoulderpress:n':{phone:T(0,.25,{left:true,depth:KY},seat(.35))},
   'abcrunch:w':{phone:T(1.3,.5,{left:false,depth:KY*2.2},seat(.35))},
