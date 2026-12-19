@@ -13,7 +13,7 @@ const hair={
   violet:['#e29ccc','#9e579d','#67346f','#391e4b'], rose:['#ffa2ae','#d34c73','#933453','#572344'],
   navy:['#98adc1','#465574','#293650','#161f34'], silver:['#fffaf1','#dedbd4','#9b9a9a','#605c67'],
 }
-export function paintFace(c:CanvasRenderingContext2D,at:Point,id:string,pose:string,frame:number,fatigue:number){
+export function paintFace(c:CanvasRenderingContext2D,at:Point,id:string,pose:string,frame:number,fatigue:number,dye?:string,tone?:string){
   const make=id==='make', older=id==='lifter', glasses=id==='kalle', shades=id==='mirror'
   const bun=id==='tuula', puff=id==='tiina', pony=id==='jonna', fan=id==='fan', phone=id==='phone', cap=id==='pena'
   const broad=make||older||cap, down=pose==='down', roar=pose==='roar'
@@ -28,8 +28,8 @@ export function paintFace(c:CanvasRenderingContext2D,at:Point,id:string,pose:str
   const strain=!['walk','idle','phone','flex','shake','down'].includes(pose) && !idle && frame>=1 && frame<3
   const panting=pose==='recover', talking=pose==='chat'&&(k===1||k===3)
   const wave=Math.sin(frame*Math.PI/2), blink=pose==='idle'&&frame===3.5
-  const [sun,base,shade,dark]=puff||phone?skin.deep:pony||shades||older?skin.warm:skin.light
-  const [shine,hue,low,deep]=puff?hair.violet:fan?hair.rose:pony||shades?hair.gold:older?hair.silver:bun||cap?hair.russet:hair.navy
+  const [sun,base,shade,dark]=tone?skin[tone as keyof typeof skin]:puff||phone?skin.deep:pony||shades||older?skin.warm:skin.light
+  const [shine,hue,low,deep]=dye?hair[dye as keyof typeof hair]:puff?hair.violet:fan?hair.rose:pony||shades?hair.gold:older?hair.silver:bun||cap?hair.russet:hair.navy
   const tilt=idle?look+(fatigue>=2?.08:0):down?.72:pose==='bench'?-.91:phone&&pose==='phone'?.39:roar?-.26:pose==='press'?-.38:fatigue>=2?.19:pony?-.08:glasses?.1:0
   c.save(); c.translate(...at); c.rotate(tilt+wave*(pose==='walk'?.055:.025));c.scale(make?.146:broad?.136:.119,.14)
   const draw=(d:string,color:string|CanvasGradient,edge=0,border=ink)=>{

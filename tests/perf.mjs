@@ -1,7 +1,7 @@
-// Mobile performance readiness probe (package E). Headless desktop Chrome with phone emulation:
+// Mobile performance readiness probe (package E, updated for the 240 m2 map + camera, package L5a). Headless desktop Chrome with phone emulation:
 // useful for regressions and hot spots, NOT a physical-device sign-off (see docs/device-checklist.md).
 //
-//   BASE_URL=http://localhost:4178 node tests/perf.mjs            # all sections
+//   BASE_URL=http://localhost:4199 node tests/perf.mjs            # all sections
 //   BASE_URL=... node tests/perf.mjs fps load memory profile       # pick sections
 //   PROFILE_URL=http://localhost:4179  # optional unminified build for readable CPU profile names
 //   OUT=/tmp/salipeli-perf             # JSON results and .cpuprofile output (default /tmp/salipeli-perf)
@@ -10,9 +10,18 @@
 // blur-filter counter and a hook on Phaser.Game#boot); the production bundle is untouched.
 import { chromium } from 'playwright-core'
 import { mkdir, writeFile } from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 
-const BASE=process.env.BASE_URL||'http://localhost:4178/'
+// The map and the game's own world projection (game/floor.ts: OX 760, OY 170, tile 37.46 x 17.52 logical).
+// Stations are addressed by their unique map name; positions come from the same JSON the game loads.
+const MAP=JSON.parse(readFileSync(new URL('../game/gym-240.json',import.meta.url),'utf8')).layers[0].objects
+const stationInfo=n=>{const o=MAP.find(o=>o.type==='station'&&o.name===n);return o&&{name:n,kind:o.properties.find(p=>p.name==='kind').value,x:o.x/32,y:o.y/32}}
+const stationsOf=kind=>MAP.filter(o=>o.type==='station'&&o.properties.find(p=>p.name==='kind').value===kind).map(o=>o.name)
+const AREAS=MAP.filter(o=>o.type==='area').map(o=>o.name)
+const world=p=>({x:760+(p.x-p.y)*37.46261,y:170+(p.x+p.y)*17.52461})
+
+const BASE=process.env.BASE_URL||'http://localhost:4199/'
 const PROFILE=process.env.PROFILE_URL||BASE
 const OUT=process.env.OUT||'/tmp/salipeli-perf'
 const sections=process.argv.slice(2).length?process.argv.slice(2):['fps','load','memory','churn','profile']
@@ -49,21 +58,6 @@ function instrument(experiment){
     Object.defineProperty(window,'Phaser',{configurable:true,writable:true,value:v})
     const boot=v.Game.prototype.boot
     v.Game.prototype.boot=function(...a){window.__perfGame=this;return boot.apply(this,a)}
-    // EXPERIMENT=plain-texture: preview the proposed stage.ts fix (no CanvasTexture getImageData readback).
-    // EXPERIMENT=unbounded: never evict body frames (upper bound of the working set; churn section only).
-    if(experiment==='unbounded'){
-      const rm=v.Textures.TextureManager.prototype.remove
-      v.Textures.TextureManager.prototype.remove=function(key){
-        return typeof key==='string'&&/^[a-z]+:[a-z]+:[\d.]+:\d$/.test(key)&&this.game.scene.getScene('Gym')?.sys.isActive()?this:rm.call(this,key)
-      }
-    }
-    if(experiment==='plain-texture'){
-      const add=v.Textures.TextureManager.prototype.addCanvas
-      v.Textures.TextureManager.prototype.addCanvas=function(key,source,skip){
-        if(source?.width!==256||source?.height!==216||skip)return add.call(this,key,source,skip)
-        const t=this.create(key,source,256,216);t?.add('__BASE',0,0,0,256,216);return t
-      }
-    }
   }})
   P.state=()=>{
     const g=window.__perfGame, gym=g?.scene.getScene?.('Gym')
@@ -102,17 +96,37 @@ async function start(page,id,nick='Mittari',dom=false){
     await page.locator('#login input').fill(nick)
     await page.locator('button[type=submit]').tap()
   }
-  await until(page,'[data-value=rack]')
+  await until(page,'.labels [data-value="bench-1"]')
   await sleep(400)
 }
-// Walk to the first free station and wait for its exercise panel.
-async function station(page){
-  for(const s of ['rack','bench','dumbbells','press','cable','extension']){
-    await click(page,`[data-do=station][data-value="${s}"]`)
-    try{await until(page,'[data-do=lift]',7000);return s}catch{}
+const gymState=page=>page.evaluate(()=>{const g=__perfGame.scene.getScene('Gym');return {path:g.path.length,panel:g.panel.open,pos:{x:g.pos.x,y:g.pos.y},cam:{cx:g.cam.cx,cy:g.cam.cy,z:g.cam.z,free:g.cam.free},
+  people:g.crowd.people.map(v=>({x:v.pos.x,y:v.pos.y,state:v.state}))}})
+// Tap a station by its unique name (the label button works whether or not the label is currently shown;
+// the game pans the camera to follow the walk). Resolves true once its deck is open.
+async function walkTo(page,name,timeout=25000){
+  await click(page,`[data-do=station][data-value="${name}"]`)
+  const t=Date.now()
+  while(Date.now()-t<timeout){
+    const s=await gymState(page)
+    if(s.panel===name)return true
+    if(!s.path&&!s.panel&&Date.now()-t>700)return false // refused: busy machine or frozen
+    await sleep(120)
   }
+  return false
+}
+// Walk to the first free station of the list and wait for its exercise panel.
+async function station(page,names=['rack-1','bench-1','dumbbells-1','press-1','cable-low','extension-1','rack-2','bench-2']){
+  for(const n of names)if(await walkTo(page,n))return n
   throw Error('No free station')
 }
+// The two stations farthest apart on the floor: a walk between them crosses the whole hall.
+const FAR=(()=>{const all=MAP.filter(o=>o.type==='station'&&o.properties.find(p=>p.name==='kind').value!=='platform').map(o=>stationInfo(o.name));let best
+  for(const a of all)for(const b of all){const d=Math.hypot(a.x-b.x,a.y-b.y);if(!best||d>best.d)best={a:a.name,b:b.name,d}}
+  return best})()
+// Mid-hall stations for short hops.
+const HOPS=['bench-1','cable-low','dumbbells-1','press-1','extension-1','rack-1']
+async function crossHall(page,legs=3){for(let i=0;i<legs;i++)await walkTo(page,i%2?FAR.a:FAR.b)}
+async function chips(page,rounds=1,dwell=1700){for(let r=0;r<rounds;r++)for(const a of AREAS){await click(page,`[data-do=area][data-value="${a}"]`);await sleep(dwell)}}
 async function liftAndWait(page){
   await click(page,'[data-do=lift]')
   await until(page,'#roar:enabled',30000)
@@ -143,8 +157,8 @@ async function sample(page,ms,during,cdp){
   // Main-thread milliseconds per wall-clock second (throttled time), by category.
   const per=k=>m1[k]===undefined?undefined:+((m1[k]-m0[k])*1000/sec).toFixed(1)
   const mainThread={task:per('TaskDuration'),script:per('ScriptDuration'),style:per('RecalcStyleDuration'),layout:per('LayoutDuration')}
-  const bodies=(after.contexts['256x216']||0)-(before.contexts['256x216']||0)
-  return {...stats(frames,long,ms),seconds:+sec.toFixed(1),bodyCanvasPerSec:+(bodies/sec).toFixed(1),
+  const ctxs=o=>Object.values(o).reduce((a,b)=>a+b,0), newCtx=ctxs(after.contexts)-ctxs(before.contexts)
+  return {...stats(frames,long,ms),seconds:+sec.toFixed(1),newContextsPerSec:+(newCtx/sec).toFixed(1),
     shadowBlurPerSec:+((after.blur-before.blur)/sec).toFixed(1),canvasCreatedPerSec:+((after.created-before.created)/sec).toFixed(1),
     textures:after.textures,mainThreadMsPerSec:mainThread}
 }
@@ -158,20 +172,30 @@ if(sections.includes('fps')){
     await cdp.send('Emulation.setCPUThrottlingRate',{rate});await cdp.send('Performance.enable')
     const r=out[`${rate}x`]={}
     r.idle=await sample(page,5000,null,cdp)
-    const route=['bench','cable','dumbbells','press','extension','rack']
-    r.walk=await sample(page,7000,async()=>{for(let i=0;i<5;i++){await click(page,`[data-do=station][data-value="${route[i%route.length]}"]`);await sleep(1350)}},cdp)
-    // Warm the cache once like a player would, then measure the crowded lift.
-    const at=await station(page)
+    // Walking across the hall: a full-length path between the two stations farthest apart, camera following.
+    r.cross=await sample(page,8000,()=>crossHall(page,3),cdp)
+    // Short hops between neighbouring stations (labels re-laid out, camera nudging).
+    r.hops=await sample(page,7000,async()=>{for(const n of HOPS)await walkTo(page,n,6000)},cdp)
+    // Area chips: the camera glides over the whole world, every actor and the room culled differently.
+    r.chips=await sample(page,AREAS.length*1700+500,()=>chips(page),cdp)
+    // Crowded lifting area: stand at the free rack/bench/dumbbell spot with the most NPCs within viewer range.
+    const s0=await gymState(page)
+    const pick=await page.evaluate(([cands,s0])=>{const g=__perfGame.scene.getScene('Gym');let best
+      for(const c of cands){if(g.crowd.busy(c.name))continue
+        const n=g.crowd.people.filter(v=>Math.hypot(v.pos.x-c.x,v.pos.y-c.y)<5).length
+        if(!best||n>best.n)best={name:c.name,n}}
+      return best},[['rack-1','rack-2','rack-3','bench-1','bench-2','dumbbells-1','press-1','cable-low'].map(stationInfo),s0])
+    const at=await station(page,[pick?.name,'rack-1','bench-1'].filter(Boolean))
     await click(page,'[data-do=roar]');await sleep(150)
     await click(page,'[data-do=preset][data-value="100"]')
     for(let i=0;i<7;i++)await click(page,'[data-do=reps][data-value="1"]')
     const watchers=await page.locator('#watchers').innerText().catch(()=>'')
     r.lift=await sample(page,6500,()=>click(page,'[data-do=lift]'),cdp)
-    r.lift.station=at;r.lift.watchers=watchers.trim()
+    r.lift.station=at;r.lift.npcsNear=pick?.n;r.lift.watchers=watchers.trim()
     await until(page,'#roar:enabled',40000)
     await finish(page)
     r.result=await sample(page,4000,null,cdp)
-    console.log(`fps ${rate}x`,JSON.stringify(Object.fromEntries(Object.entries(r).map(([k,v])=>[k,[v.medianFps,v.p95ms,v.pctUnder30,v.bodyCanvasPerSec,v.shadowBlurPerSec,v.mainThreadMsPerSec.task,v.mainThreadMsPerSec.style]]))))
+    console.log(`fps ${rate}x`,JSON.stringify(Object.fromEntries(Object.entries(r).map(([k,v])=>[k,[v.medianFps,v.p95ms,v.pctUnder30,v.newContextsPerSec,v.shadowBlurPerSec,v.mainThreadMsPerSec.task,v.mainThreadMsPerSec.style]]))))
     await context.close()
   }
 }
@@ -197,7 +221,7 @@ if(sections.includes('load')){
     // First workout fetches and decodes the room WebP; measure submit -> walkable floor.
     await page.locator('.fighter.tuula').tap();await page.locator('#login input').fill('Mittari')
     const t1=Date.now();await page.locator('button[type=submit]').tap()
-    await page.locator('[data-value=rack]').waitFor({timeout:120000})
+    await page.locator('.labels [data-value="bench-1"]').waitFor({state:'attached',timeout:120000})
     await page.waitForFunction(()=>!document.querySelector('#modal .starting'),null,{timeout:120000})
     const floor=Date.now()-t1
     await sleep(300)
@@ -238,7 +262,7 @@ if(sections.includes('memory')){
     const m=Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(x=>[x.name,x.value]))
     const s=await page.evaluate(()=>__perf.state())
     return {label,heapMB:+(m.JSHeapUsedSize/1048576).toFixed(2),nodes:m.Nodes,jsListeners:m.JSEventListeners,documents:m.Documents,
-      textures:s.textures,scenes:s.scenes,domCanvases:s.domCanvases,liveCanvases:s.liveCanvases,canvasPool:s.canvasPool,canvasesCreated:s.created,bodyCanvases:s.contexts['256x216']||0,
+      textures:s.textures,scenes:s.scenes,domCanvases:s.domCanvases,liveCanvases:s.liveCanvases,canvasPool:s.canvasPool,canvasesCreated:s.created,contexts:Object.values(s.contexts).reduce((a,b)=>a+b,0),
       listeners:await listeners()}
   }
   const rows=[await snap('menu')]
@@ -260,37 +284,35 @@ if(sections.includes('memory')){
   await context.close()
 }
 
-// ---------- Body-frame cache churn over one minute of play ----------
-// The Stage LRU holds 96 frames; new 256x216 canvases after warm-up mean re-rasterising evicted frames.
+// ---------- Canvas / texture churn over one minute of play ----------
+// The old body-frame LRU is gone with the new actor art; what is left to watch is whether walking across the
+// hall and panning the camera keeps creating canvases/contexts or textures, and how often the shadow blur repaints.
 if(sections.includes('churn')){
   const {context,page}=await open()
   await page.goto(BASE);await start(page,'make')
   const windows=[]
-  const route=['bench','cable','dumbbells','press','extension','rack']
   for(let w=0;w<6;w++){
-    const a=await page.evaluate(()=>{
-      // Union of body-frame keys requested during the window = working set the LRU must hold.
-      __perf.keys=new Set();clearInterval(__perf.keyTimer)
-      __perf.keyTimer=setInterval(()=>{for(const o of __perfGame.scene.getScene('Gym')?.children.list??[]){const k=o.texture?.key;if(k&&/^[a-z]+:[a-z]+:[\d.]+:\d$/.test(k))__perf.keys.add(k)}},16)
-      return __perf.state()})
-    for(let i=0;i<4;i++){await click(page,`[data-do=station][data-value="${route[(w*4+i)%route.length]}"]`);await sleep(2500)}
-    const b=await page.evaluate(()=>({...__perf.state(),keys:__perf.keys.size}))
-    windows.push({window:`${w*10}-${w*10+10}s`,newBodyFrames:(b.contexts['256x216']||0)-(a.contexts['256x216']||0),distinctFrames:b.keys,shadowRepaints:b.blur-a.blur,textures:b.textures})
+    const a=await page.evaluate(()=>__perf.state())
+    const t=Date.now()
+    if(w%2===0)await crossHall(page,3);else{await chips(page,1,1500);await walkTo(page,HOPS[w%HOPS.length],8000)}
+    while(Date.now()-t<10000)await sleep(100)
+    const b=await page.evaluate(()=>__perf.state())
+    const ctxs=o=>Object.values(o).reduce((x,y)=>x+y,0)
+    windows.push({window:`${w*10}-${w*10+10}s`,scenario:w%2===0?'walk across hall':'area chips + hop',newContexts:ctxs(b.contexts)-ctxs(a.contexts),newTextures:b.textures-a.textures,shadowRepaints:b.blur-a.blur,textures:b.textures,children:b.children})
   }
   results.sections.churn=windows
-  console.log('churn (walking between stations, 10 s windows): new body frames',windows.map(w=>w.newBodyFrames).join(' '),'| distinct frames used',windows.map(w=>w.distinctFrames).join(' '),'| shadow repaints',windows.map(w=>w.shadowRepaints).join(' '))
+  console.log('churn (10 s windows): new contexts',windows.map(w=>w.newContexts).join(' '),'| new textures',windows.map(w=>w.newTextures).join(' '),'| shadow repaints',windows.map(w=>w.shadowRepaints).join(' '),'| display objects',windows.map(w=>w.children).join(' '))
   await context.close()
 }
 
-// ---------- CPU profile of walking + crowded lift at 4x ----------
+// ---------- CPU profile of crossing the hall, chip pans + crowded lift at 4x ----------
 if(sections.includes('profile')){
   const {context,page,cdp}=await open(PROFILE)
   await page.goto(PROFILE);await start(page,'make')
   await cdp.send('Emulation.setCPUThrottlingRate',{rate:4})
   await cdp.send('Profiler.enable');await cdp.send('Profiler.setSamplingInterval',{interval:200})
   await cdp.send('Profiler.start')
-  const route=['bench','cable','dumbbells','press','extension']
-  for(let i=0;i<5;i++){await click(page,`[data-do=station][data-value="${route[i]}"]`);await sleep(1300)}
+  await crossHall(page,3);await chips(page,1,1200)
   await station(page);await click(page,'[data-do=roar]');await click(page,'[data-do=preset][data-value="100"]')
   for(let i=0;i<7;i++)await click(page,'[data-do=reps][data-value="1"]')
   await click(page,'[data-do=lift]');await sleep(6000)
