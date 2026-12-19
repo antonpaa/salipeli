@@ -1,12 +1,12 @@
 # Salipeli — implementation handoff to Opus
 
-**19 December 2026 · Direction accepted · Playable locally · Not released**
+**19 December 2026 · Direction accepted · Playable baseline committed on `dev` · Not released**
 
-Continue in this working directory. The implementation and the captures are local, largely **untracked**. A clean clone, a new worktree from `main` or a reset will not give you this game. Do not clean, restore, commit, push, publish, send assets to an external service or deploy unless the owner specifically requests the action. No account or region has been approved.
+The playable baseline is commit `0b115b9` on branch `dev` (packages A–E + layout data). `captures/` stays local and is gitignored. **Git policy (owner, 19 Dec):** commit and push shipped, playable packages to `origin dev`. Pushing to `main` runs `.github/workflows/deploy.yml`, a **production** AWS deploy. Push to `main` only on an explicit owner go-ahead, and only after package F has adapted that workflow. Never clean, reset or stash the working tree. No AWS account or region has been approved.
 
 ## Start here
 
-> Continue Salipeli in the existing checkout. Read HANDOFF.md, then CONTRACT.md and spec.md §12. Keep the approved Nordic room and illustrated gym regulars. Start at the first unchecked package and complete that package only. Use the actual game, not a mock-up. Show screenshots of any visual changes. Run the relevant checks below, record the result and remaining failures here, and report the next package. No balance changes, redesign, release or git operations. Do not treat the initial spec's pixel style or schedule as current instructions.
+> Continue Salipeli in the existing checkout. Read HANDOFF.md, then CONTRACT.md and spec.md §12. Keep the approved Nordic room and illustrated gym regulars. Start at the first unchecked package (the 240 m² layout packages L1–L6 below come after E/F's local parts) and complete that package only. Use the actual game, not a mock-up. Show screenshots of any visual changes. Run the relevant checks below, record the result and remaining failures here, and report the next package. No balance changes, redesign or release. Git: commit to the package branch; pushing follows the git policy above. Do not treat the initial spec's pixel style or schedule as current instructions.
 
 Work one package at a time. Keep Finnish player-facing copy in `game/fi.json`. [DELIVERY.md](DELIVERY.md) describes the experience; [CONTRACT.md](CONTRACT.md) gives the interfaces; [spec.md](spec.md) is the original Finnish brief. Later design decisions here override conflicting art instructions. Do not silently resolve new scoring or scope conflicts.
 
@@ -60,13 +60,43 @@ Packages ran in parallel with separate file ownership, each against its own prod
 
 ### [ ] E — Real mobile gate
 Throttled desktop measurements and the owner's device checklist: [docs/perf.md](docs/perf.md), [docs/device-checklist.md](docs/device-checklist.md), `tests/perf.mjs`. Physical iPhone/Android sign-off is still required and cannot be done locally.
+**Applied (19 Dec):** perf findings 1 (plain textures + eager canvas release; `getImageData` gone from the profile), 3 (shadow repaint per whole keyframe, roughly halved), 4 (room prefetch on the roster), 5 (safe-area scaling, device check needed), 6 (label write guard via `dataset.at`), and 2: **frame cache 96 → 160, owner-approved**. Flows 14/14, athletes check 0/6400 clipped.
 
 ### [ ] F — Cloud gate (owner instruction required)
 Read [docs/deploy-plan.md](docs/deploy-plan.md) first. Remote `main` adds only `.github/workflows/deploy.yml` (fast-forward, no conflicts). As written it cannot deploy this game: it builds an npm workspace `game` into `game/dist`, deploys Lambdas only if `backend/src/{session,post-score,get-scores}.ts` exist, never sets `VITE_USE_REMOTE_LEADERBOARD`, and deploys to prod on every push to `main`. Its only run failed at checkout. Adapt the workflow to `infra/template.yaml` in the same push as the game. Before any push, the owner must confirm the AWS account and region, whether there's a dev stack first, the push trigger, and the commit scope (leave out `captures/`). Do not push or deploy by implication.
 
+## 240 m² layout phase (owner approved the defaults on 19 Dec)
+
+Plan and implications: [docs/layout-plan.md](docs/layout-plan.md). Measured plan: [docs/gym-layout-measured.svg](docs/gym-layout-measured.svg). The PDF page crops the bottom row; `tools/layout/measured.json` comes from its vector data.
+
+**Approved decisions (spec deviations):**
+- Follow camera, drag-pan and area chips. No whole-gym zoom-out on phones.
+- About 10 NPCs (spec: 4–6).
+- The danger sector is the plan's painted strip. Only the segment of the lane in use is active.
+- Phase 1 keeps the 13 exercises, each runnable on several stations of its kind.
+- The protein bar is an island by the entrance; the mirror wall is behind the dumbbell racks.
+- Frame cache is 160.
+
+**Map:** `node tools/layout.mjs [--ascii]` generates `game/gym-240.json` (Tiled isometric, 30×18 tiles ≈ 0.76 m, L-shaped).
+- 21 `station` points (unique `name`, `kind` = equipment.json station, `front`, `through`) and 17 NPC `use` points.
+- Footprints, glass wall with opening, door/spawn, 3 platform lanes with `hazard` segments, areas.
+- Edit the measured JSON or the spec table in the tool, not the output by hand; or edit in Tiled and stop regenerating.
+
+**World contract:** screen = (760 + (x−y)·37.46261, 170 + (x+y)·17.52461) in logical units. The world is 1760×1060 logical; room art is baked at 5/3.
+
+| Package | Status | Owner files |
+|---|---|---|
+| L0 map data + generator | [x] done | `tools/layout*`, `game/gym-240.json` |
+| L1 camera/world, routing, labels, culling, flows | running (worktree) | floor, gym, hud, main, style.css, crowd (map only), stage actor code, flows |
+| L2 room split + equipment art + stances | running (worktree) | nordic-study, `game/room.ts`, room assets, stance data |
+| L3 idle animation set | running | sprites/pose.ts, athletes/figure.ts, athlete.ts, poses tests |
+| L4 ~10 NPCs, area routines, chat pairs, player fidgets | after L1+L3 | crowd.ts, casting |
+| L5 pacing with real paths, viewer/score re-tune, captures | after L4 | tools/pacing.ts, tests |
+| L6 optional ~7 new exercises + backend redeploy | owner gate | shared/, backend |
+
 ## Contracts to preserve
 
-- `game/main.ts` owns lifecycle, selection and interruption. `game/view.ts`, `style.css`, `gym.css`, `hud.ts` own Finnish DOM overlays. `game/gym.ts` owns the Phaser workout clock, movement and events. `game/audio.ts` owns gesture-unlocked Web Audio. Logical 960×540, backing canvas 1600×900. Destroy workout-specific textures and handlers on replay, keep room assets. Bound body frame cache to 96.
+- `game/main.ts` owns lifecycle, selection and interruption. `game/view.ts`, `style.css`, `gym.css`, `hud.ts` own Finnish DOM overlays. `game/gym.ts` owns the Phaser workout clock, movement and events. `game/audio.ts` owns gesture-unlocked Web Audio. Logical 960×540, backing canvas 1600×900. Destroy workout-specific textures and handlers on replay, keep room assets. Bound body frame cache to 160 (owner-approved, perf finding 2).
 - `game/art/sprites/pose.ts` defines the rig. `athlete.ts` composes the limbs, props and `faces.ts`; `athletes/figure.ts` paints anatomy and clothes. `portrait.ts` crops the same vector paths before rasterisation. Body texture 256×216 by default, bottom-centre, half-scale. Four keys + four half-frames; reps remain 500 ms. Do not restore separate old heads.
 - `shared/types.ts`, `equipment.json`, `balance.json`, `scoring.ts` are shared by client and server. Use `risk`, `maxKg`, `replay` and computed `scoreLimit`, not a second formula. Store lifts at start time, apply them at completion. No overlapping actions. Last lift may overdraw, then stop. No numeric energy in UI. One +25 shake, capped at `maxEnergy` (250). Fatigue art and dim use fractions of `maxEnergy`. Roar costs 5, next set only, 60 s expiry; repeat within 180 s halves benefit. Successful coverage splits by group; ≥1 earns a group, >50% successful work in one group penalises. Show and embarrassment start at ≥90% load, up to 3 viewers with 16 s attention delay. Crossing: 1.5 s warning, 6 s active, −100, freeze 2 s, cooldown 3 s. Plate: −25 only directly after eligible failed lift. Do not hardcode these outside shared rules.
 - **Adding an exercise:** data row with unique ID, existing station, groups, base, mobility, c/k/s; Finnish `moves` label; pose and any prop; include it in `tests/athletes.mjs`, route/mobility/scoring and contact tests. Keep the L1 cable crunch for Make's core coverage. Use explicit mobility data over flavour text.
