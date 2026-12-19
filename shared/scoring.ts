@@ -12,12 +12,25 @@ export function maxKg(c: Character, e: Exercise): number {
   return e.base * (b.baseStrength + b.strengthPerPoint * c.V)
 }
 
+/**
+ * How flexibility meets an exercise: 'open' (L ≥ mobility), 'stiff' (short, extra risk),
+ * 'unbendable' (short, the set always fails) or 'locked' (short, not selectable).
+ */
+export type Reach = 'open' | 'stiff' | 'unbendable' | 'locked'
+export function reach(c: Character, e: Exercise): Reach {
+  if (c.L >= e.mobility) return 'open'
+  return e.stiff === 'risk' ? 'stiff' : e.stiff === 'fail' ? 'unbendable' : 'locked'
+}
+
 export function risk(c: Character, e: Exercise, kg: number, reps: number, energy: number, boost: number): number {
+  // Certain failure: no boost, skill or light load bends a stiff body into a snatch.
+  if (reach(c, e) === 'unbendable') return 1
   const load = kg / maxKg(c, e)
   const chance = b.skillRisk * (b.maxSkill - c.T) / (b.maxSkill - 1)
     + Math.max(0, load - b.safeLoad) * b.overloadRisk
     + Math.max(0, b.fatigueAt - energy / b.maxEnergy) * b.fatigueRisk
     + (c.L === e.mobility ? b.mobilityRisk : 0)
+    + Math.max(0, e.mobility - c.L) * b.stiffRisk
     + Math.max(0, reps - b.safeReps) * b.repRisk
     - b.boostRiskReduction * boost
   return Math.min(b.riskCeiling, Math.max(b.riskFloor, chance))
@@ -34,13 +47,14 @@ export function mulberry32(seed: number): () => number {
 
 function checkedExercise(c: Character, lift: Lift): Exercise {
   const e = byId.get(lift.exercise)
-  if (!e || c.L < e.mobility) throw new Error('Unavailable exercise')
+  if (!e || reach(c, e) === 'locked') throw new Error('Unavailable exercise')
   if (!Number.isFinite(lift.kg) || lift.kg <= 0 || lift.kg % b.kgStep !== 0 || lift.kg > b.maxLoad * maxKg(c, e)) {
     throw new Error('Invalid weight')
   }
   if (!Number.isInteger(lift.reps) || lift.reps < 1 || lift.reps > b.maxReps) throw new Error('Invalid repetitions')
   if (!Number.isInteger(lift.viewers) || lift.viewers < 0 || lift.viewers > b.maxViewers) throw new Error('Invalid audience')
   if (typeof lift.success !== 'boolean') throw new Error('Invalid outcome')
+  if (lift.success && reach(c, e) === 'unbendable') throw new Error('Impossible outcome')
   return e
 }
 
@@ -128,7 +142,8 @@ function upperBound(): number {
   let bestRate = 0, lastSet = 0
   for (const c of characters) {
     for (const e of exercises) {
-      if (c.L < e.mobility) continue
+      // Stiff lifts can succeed (at a higher risk); unbendable ones only ever fail.
+      if (reach(c, e) === 'locked' || reach(c, e) === 'unbendable') continue
       const perRep = dream * e.k * b.maxLoad * maxKg(c, e) / e.base * b.pointsPerRep
       const applause = e.s * b.showPoints * b.maxViewers
       const cost = e.c * (1 - b.boostDiscount)
