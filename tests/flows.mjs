@@ -107,6 +107,12 @@ async function open(viewport={width:960,height:540}){
     assert.equal(hit,'CANVAS',`floor tile ${p.x},${p.y} is covered by ${hit}`)
     await page.mouse.click(s.x,s.y)
   }
+  // Finish from the pause menu; after 0–1 sets the roast card (L8) asks first, so confirm "Lopeta silti".
+  t.finish=async()=>{
+    await t.tap('[data-do=finish]')
+    const quit=page.locator('[data-do=quit]')
+    if(await quit.waitFor({state:'visible',timeout:400}).then(()=>true,()=>false))await t.tap('[data-do=quit]')
+  }
   // Tap a station: its label when shown, else pan there; a hidden label falls back to the machine itself.
   t.walkTo=async name=>{
     const sel=`.labels [data-value="${name}"]`
@@ -210,7 +216,7 @@ const flows={
     const t=await open()
     const at={rack:'rack-1',bench:'bench-5',platform:'platform-2',press:'press-1',dumbbells:'dumbbells-2',cable:'cable-cross',extension:'extension-1'}
     for(const c of chars){
-      if(c!==chars[0]){await t.tap('[data-do=pause]');await t.tap('[data-do=finish]');await t.tap('[data-do=again]')}
+      if(c!==chars[0]){await t.tap('[data-do=pause]');await t.finish();await t.tap('[data-do=again]')}
       await t.start(c.id);await t.quiet()
       for(const [station,name] of Object.entries(at)){
         await t.station(name)
@@ -313,7 +319,7 @@ const flows={
     assert.equal(ev.pops.filter(p=>p.d===-100).length,2)
     assert.equal(ev.said.filter(e=>e.msg==='ÄLÄ KULJE EDESTÄ!').length,2)
     await t.until(g=>!g.path.length)
-    await t.tap('[data-do=pause]');await t.tap('[data-do=finish]')
+    await t.tap('[data-do=pause]');await t.finish()
     const {expected}=await checkBreakdown(t,'jonna')
     await t.shot('negative-result')
     assert(expected.score<0,'negative total');assert.equal(expected.fines%100,0)
@@ -350,7 +356,7 @@ const flows={
     ev=await t.events()
     assert.equal(ev.said.filter(e=>['Hähää!','Oho...','Ai että!'].includes(e.msg)).length,3)
     await t.until(g=>!g.plate)
-    await t.tap('[data-do=pause]');await t.tap('[data-do=finish]')
+    await t.tap('[data-do=pause]');await t.finish()
     await checkBreakdown(t,'tuula')
     await t.close()
   },
@@ -384,7 +390,7 @@ const flows={
     await t.station('extension-1');await t.outcome(true);await t.lift({preset:50,reps:2})
     s=await t.S();assert(!s.plate);await t.adv(1500)
     s=await t.S();assert.deepEqual(s.log.map(a=>a.kind),['lift','lift','plate','lift'])
-    await t.tap('[data-do=pause]');await t.tap('[data-do=finish]')
+    await t.tap('[data-do=pause]');await t.finish()
     const {expected}=await checkBreakdown(t,'jonna');assert.equal(expected.fines,25)
     await t.close()
   },
@@ -423,7 +429,7 @@ const flows={
     assert.equal(ev.said.filter(e=>e.msg==='Palautusjuoma!').length,1)
     assert.deepEqual(ev.said.filter(e=>/^(RÄ|NYT)/.test(e.msg)).map(e=>e.msg),['RÄH!','RÄÄÄÄH!!','NYT RÄHÄHTÄÄ!!!'])
     await t.tap('[data-do=dismiss]')
-    await t.tap('[data-do=pause]');await t.tap('[data-do=finish]')
+    await t.tap('[data-do=pause]');await t.finish()
     await checkBreakdown(t,'tuula')
     await t.close()
   },
@@ -534,7 +540,7 @@ const flows={
         await t.station(name)
       }
       // Finish with the deck open.
-      await t.tap('[data-do=pause]');await t.tap('[data-do=finish]')
+      await t.tap('[data-do=pause]');await t.finish()
       await t.result()
       const ranking=await t.page.locator('.ranking').innerText()
       if(i===1)await t.page.locator('.ranking b').first().waitFor()
@@ -559,7 +565,7 @@ const flows={
     assert.deepEqual(await marks(),['✓','✓','✓','✓'])
     const s=await t.S();assert(s.state.unbalanced);assert.equal(s.state.multiplier,1.85)
     assert.equal(await t.page.locator('.coverage strong').innerText(),'×1,85')
-    await t.tap('[data-do=pause]');await t.tap('[data-do=finish]')
+    await t.tap('[data-do=pause]');await t.finish()
     await checkBreakdown(t,'jonna')
     assert.match((await t.result()).rows[1],/Yksipuolisuus/)
     await t.close()
@@ -572,7 +578,7 @@ const flows={
     await t.start('kalle','Ka\u0308lle')
     assert.equal(await t.page.evaluate(()=>localStorage.getItem('salipeli.nick')),'Källe')
     await t.quiet();await t.outcome(true);await t.station('press-1');await t.lift({preset:50,reps:1})
-    await t.tap('[data-do=pause]');await t.tap('[data-do=finish]')
+    await t.tap('[data-do=pause]');await t.finish()
     await t.result();await t.tap('[data-do=share]')
     for(let i=0;i<100&&!await t.page.evaluate(()=>window.__shared);i++)await t.adv(50)
     assert.equal(await t.page.evaluate(()=>window.__shared),1)
