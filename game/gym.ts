@@ -10,7 +10,7 @@ import { headsUp, Panel, score, moveTitle, placeLabels, markArea } from './hud'
 import { Stage, loadRoom } from './stage'
 import { Crowd, Fidget, type Visitor } from './crowd'
 import { Camera } from './camera'
-import { distance, move, route, same, tile, spot, project, unproject, stations, walkable, stationAt, hazardOf, hazardTiles, inHazard, areas, areaCentre, inBox, key, type Point } from './floor'
+import { distance, move, route, same, tile, spot, project, unproject, stations, walkable, stationAt, inHazard, areas, areaCentre, inBox, type Point } from './floor'
 
 type Finish=(r:Result,log:Action[],duration:number)=>void
 let game:Phaser.Game|undefined
@@ -50,7 +50,6 @@ export class Workout extends Phaser.Scene {
   private poseUntil=0
   private pose='idle'
   private plate?:{start:number;origin:Point;direction:number;disc:Phaser.GameObjects.Container}
-  private lastPhase='idle'
   private count=-1
   private isPaused=false
   private finished=false
@@ -100,7 +99,7 @@ export class Workout extends Phaser.Scene {
     name||=stations.find(s=>same(s,goal))?.name??''
     const v=this.crowd.busy(name)
     if(name&&v){this.art.say(v.id,goal,fi.busy);return}
-    this.target=name;this.path=route(this.pos,goal,this.crowd.avoid(this.elapsed))
+    this.target=name;this.path=route(this.pos,goal)
     this.poseUntil=0
     if(this.path.length)this.cam.follow()
     if(!this.path.length&&same(this.pos,goal))this.arrive()
@@ -200,17 +199,9 @@ export class Workout extends Phaser.Scene {
       if(victim){this.art.say(victim.id,victim.pos,fi.ouch);this.apply({kind:'plate',at:this.elapsed});fx('plate')}
     }
   }
-  private etiquette(phase:string){
-    if(phase!==this.lastPhase){
-      this.lastPhase=phase
-      if(phase==='warning'){
-        fx('warn');this.art.say('warning',spot(this.crowd.lane),fi.warning,'#ffdb65',20,b.warningMs,true)
-        // Walk around the lane that just lit up if the current route crosses it.
-        const zone=hazardTiles(this.crowd.lane), goal=this.path.at(-1)
-        if(goal&&this.path.some(p=>zone.has(key(p))))this.path=route(this.pos,goal,zone)
-      }
-    }
-    if(phase==='active'&&inHazard(this.pos,this.crowd.lane)&&!this.busy&&this.elapsed-this.crossed>=b.cooldownMs){
+  /** Hidden etiquette: no cue, only the lifter's reaction when somebody walks in front of a snatch or jerk. */
+  private etiquette(){
+    if(this.crowd.exposed(this.elapsed)&&inHazard(this.pos,this.crowd.lane)&&!this.busy&&this.elapsed-this.crossed>=b.cooldownMs){
       this.crossed=this.elapsed;this.frozen=this.elapsed+b.freezeMs
       this.apply({kind:'cross',at:this.elapsed});this.lockControls();this.art.shake();fx('fail')
       this.art.say('warning',spot(this.crowd.lane),fi.danger,'#ff8e7e',24,b.freezeMs,true)
@@ -235,8 +226,7 @@ export class Workout extends Phaser.Scene {
     // Keep the machine the player walks to, uses or still stands at after a set.
     const here=this.path.length?'':stations.find(s=>same(s,this.pos))?.name??''
     this.crowd.update(now,dt,this.target||this.place||here)
-    const phase=this.crowd.phase(now)
-    this.etiquette(phase)
+    this.etiquette()
     this.cam.locked=!!this.panel.open
     this.cam.update(dt,this.body(),!!this.panel.open)
     const view=this.cam.view, centre=unproject({x:view.x+view.w/2,y:view.y+view.h/2})
@@ -245,7 +235,7 @@ export class Workout extends Phaser.Scene {
     if(this.comboUntil<now&&$('#combo').textContent)$('#combo').textContent=''
     // Leave the machine hit area fixed, but keep name tags off passing faces.
     if(!this.panel.open&&!this.active)placeLabels(this.cam,this.pos,[this.pos,...this.crowd.people.map(v=>v.pos)],name=>!!this.crowd.busy(name),this.target)
-    this.art.clear();this.art.floor(this.path,phase,now,phase==='idle'?undefined:hazardOf(this.crowd.lane))
+    this.art.clear();this.art.floor(this.path,'idle',now)
     this.art.frame(view)
     // Off-screen actors cost nothing: no body frame, no shadow, no sprite.
     const seen=(p:Point)=>this.cam.inView(project(p),90,150,50)

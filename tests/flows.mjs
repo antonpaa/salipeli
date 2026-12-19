@@ -89,10 +89,10 @@ async function open(viewport={width:960,height:540}){
   },viewers)
   t.outcome=ok=>t.g((g,ok)=>{g.rnd=()=>ok?0.99999:0},ok)
   // Start an NPC platform lift now, on the given lane (the lane is otherwise random); no other lifts follow.
-  t.lane=async lane=>{
+  t.lane=async(lane,kind='snatch')=>{
     await t.g(g=>{g.crowd.due=g.elapsed})
     await t.until(g=>g.crowd.lifting,3000)
-    await t.g((g,lane)=>{const c=g.crowd;c.lane=lane;c.send(c.lifting,g.elapsed,lane);c.due=1e12},lane)
+    await t.g((g,a)=>{const c=g.crowd;c.lane=a.lane;c.kind=a.kind;c.send(c.lifting,g.elapsed,a.lane);c.due=1e12},{lane,kind})
   }
   // Logical 960×540 position of a tile, and the client position of a logical point.
   t.logical=p=>t.g((g,w)=>g.cam.toScreen(w),world(p))
@@ -319,6 +319,17 @@ const flows={
     const ev=await t.events()
     assert.equal(ev.pops.filter(p=>p.d===-100).length,2)
     assert.equal(ev.said.filter(e=>e.msg==='ÄLÄ KULJE EDESTÄ!').length,2)
+    assert.equal(ev.said.filter(e=>e.msg==='Lava varattu!').length,0,'no warning bubble, ever')
+    // A deadlift has no danger zone: standing in front of it through the whole lift is free.
+    await t.until(g=>!g.path.length)
+    await t.floor({x:3,y:11});await t.until(g=>!g.path.length)
+    await t.lane('platform-2','deadlift')
+    await t.until(g=>g.crowd.phase(g.elapsed)==='active',60000)
+    assert.equal(await t.g(g=>g.crowd.lifting.pose),'deadlift')
+    await t.floor({x:5,y:10})
+    await t.until(g=>g.crowd.phase(g.elapsed)==='idle',12000)
+    s=await t.S();assert.equal(s.log.filter(a=>a.kind==='cross').length,2,'no fine for a deadlift')
+    assert.equal((await t.events()).said.filter(e=>e.msg==='ÄLÄ KULJE EDESTÄ!').length,2)
     await t.until(g=>!g.path.length)
     await t.tap('[data-do=pause]');await t.finish()
     const {expected}=await checkBreakdown(t,'jonna')
@@ -457,7 +468,7 @@ const flows={
   },
 
   async exhaustInZone(){
-    // Collapse in the danger zone during the warning: the active lift must not fine a spent player.
+    // Collapse in the (hidden) danger zone during the warm-up: the active lift must not fine a spent player.
     const t=await open();await t.start('make');await t.quiet();await t.outcome(true)
     const kg=Math.floor(b.maxLoad*maxKg(character('make'),exercises[1])/b.kgStep)*b.kgStep
     // Heavy sets, then one trimmed set, so that two roars exhaust the player.
@@ -471,7 +482,7 @@ const flows={
     await t.tap('#roar')
     await t.lane('platform-2')
     await t.until(g=>g.crowd.phase(g.elapsed)==='warning',30000)
-    assert(inside(lane2,(await t.S()).pos),'standing in the lit lane')
+    assert(inside(lane2,(await t.S()).pos),'standing in front of the lane')
     await t.tap('#roar')
     let s=await t.S();assert(s.collapsed);assert.equal(s.state.energy,0)
     await t.adv(2500)
@@ -623,6 +634,10 @@ const flows={
     // Seeded time: somebody chats and several idle poses show up.
     await t.until(g=>window.__chats>0,120000)
     await t.until(g=>window.__poses.size>=4,60000)
+    // Focus: somebody is on their third set at a station they still hold, and it shows as busy.
+    await t.until(g=>g.crowd.people.some(v=>v.station&&v.sets>=2&&v.state!=='walk'&&v!==g.crowd.lifting),120000)
+    const held=await t.g(g=>{const v=g.crowd.people.find(v=>v.station&&v.sets>=2&&v.state!=='walk'&&v!==g.crowd.lifting);return {station:v.station,busy:g.crowd.busy(v.station)===v}})
+    assert(held.busy,`${held.station} stays reserved through the block`)
     const seen=await t.g(()=>({chats:window.__chats,poses:[...window.__poses],lines:window.__lines}))
     assert(seen.poses.includes('chat'),'chat pose seen')
     assert(seen.lines.length>=2)
@@ -718,35 +733,28 @@ const flows={
   },
 
   async hazardAvoidance(){
+    // The danger zone is hidden: the player's route never avoids it, and only snatch/jerk fine.
     const t=await open();await t.start('jonna');await t.quiet()
     await t.floor({x:3,y:9});await t.until(g=>!g.path.length,20000)
-    // No lift: the straight line down the strip is the shortest way.
     await t.floor({x:3,y:13})
     let s=await t.S();assert(s.tiles.some(p=>inside(lane2,p)),'idle route uses the strip')
     await t.floor({x:3,y:13});await t.floor({x:3,y:9});await t.until(g=>!g.path.length)
-    // Lane 2 lit: the same trip goes round its segment, and no fine is due.
-    await t.lane('platform-2')
+    // Snatch on lane 2: no cue at all, and the same straight route is planned during the warm-up.
+    await t.lane('platform-2','snatch')
     await t.until(g=>g.crowd.phase(g.elapsed)==='warning',30000)
-    await t.shot('hazard-warning')
+    assert.equal((await t.events()).said.filter(e=>e.msg==='Lava varattu!').length,0)
     await t.floor({x:3,y:13})
-    s=await t.S();assert(s.path>0);assert(!s.tiles.some(p=>inside(lane2,p)),`route avoids the lit lane: ${JSON.stringify(s.tiles)}`)
-    await t.until(g=>!g.path.length,6000)
-    await t.until(g=>g.crowd.phase(g.elapsed)==='active',3000)
-    await t.adv(500)
-    s=await t.S();assert.deepEqual(s.pos,{x:3,y:13});assert.equal(s.log.filter(a=>a.kind==='cross').length,0)
-    // A walk that is under way when the lane lights up is re-routed.
-    await t.until(g=>g.crowd.phase(g.elapsed)==='idle',10000)
+    s=await t.S();assert(s.path>0);assert(s.tiles.some(p=>inside(lane2,p)),`route goes straight through: ${JSON.stringify(s.tiles)}`)
+    await t.until(g=>g.crowd.phase(g.elapsed)==='idle',15000)
+    await t.until(g=>!g.path.length,8000)
+    // A walk that is under way is never re-routed when the lift starts.
     await t.floor({x:2,y:6});await t.until(g=>!g.path.length)
-    await t.lane('platform-2')
+    await t.lane('platform-2','snatch')
     await t.until(g=>g.crowd.lifting.path.length<=1,15000)
     await t.floor({x:3,y:13})
-    s=await t.S();assert(s.tiles.some(p=>inside(lane2,p)),'still idle: straight route')
     await t.until(g=>g.crowd.phase(g.elapsed)==='warning',3000)
     s=await t.S()
-    assert(!inside(lane2,s.pos),'not in the lane yet when it lights up')
-    assert(!s.tiles.some(p=>inside(lane2,p)),`re-routed at the warning: ${JSON.stringify(s.tiles)}`)
-    await t.until(g=>!g.path.length,6000)
-    assert.equal((await t.S()).log.filter(a=>a.kind==='cross').length,0)
+    assert(s.tiles.some(p=>inside(lane2,p)),`not re-routed at the warm-up: ${JSON.stringify(s.tiles)}`)
     await t.close()
   },
 }
