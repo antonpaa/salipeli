@@ -44,6 +44,9 @@ async function finish(page, twice = false) {
   // A double activation must not finish or submit twice.
   if (twice) await page.evaluate(() => { const b = document.querySelector('[data-do=finish]'); b.click(); b.click() })
   else await tap(page, 'finish')
+  // A single set ends on the early-exit roast card (L8) first: confirm it.
+  const quit = page.locator('[data-do=quit]')
+  if (await quit.waitFor({ state: 'visible', timeout: 600 }).then(() => true, () => false)) await quit.tap()
   await page.locator('.recap').waitFor()
   await page.waitForFunction(t => document.querySelector('.ranking')?.textContent !== t, fi.loading, { timeout: 15000 })
   return page.locator('.ranking').innerText()
