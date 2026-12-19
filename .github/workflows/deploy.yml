@@ -1,0 +1,125 @@
+name: Deploy Salipeli
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# OIDC: GitHub receives temporary AWS credentials without stored keys
+permissions:
+  id-token: write
+  contents: read
+
+# One deployment at a time; a new run waits for the previous one to finish
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "22"
+
+jobs:
+  test:
+    name: Tests and type checking
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck --if-present
+      - run: npm test --if-present
+
+  deploy-frontend:
+    name: Game -> S3 + CloudFront
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Build
+        run: npm run build --workspace game
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Upload to S3
+        env:
+          BUCKET: ${{ vars.S3_BUCKET }}
+        run: |
+          set -euo pipefail
+          DIST=game/dist
+          test -f "$DIST/index.html"
+          # Hashed files (Vite): long cache lifetime
+          if [ -d "$DIST/assets" ]; then
+            aws s3 sync "$DIST/assets" "s3://$BUCKET/assets" --delete \
+              --cache-control "public,max-age=31536000,immutable"
+          fi
+          # Other files: short cache lifetime
+          aws s3 sync "$DIST" "s3://$BUCKET" --delete \
+            --exclude "assets/*" --exclude "index.html" \
+            --cache-control "public,max-age=300"
+          # Upload index.html last and disable caching
+          aws s3 cp "$DIST/index.html" "s3://$BUCKET/index.html" \
+            --cache-control "no-cache" --content-type "text/html; charset=utf-8"
+      - name: Invalidate CloudFront cache
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id "${{ vars.CF_DISTRIBUTION_ID }}" --paths "/*"
+
+  deploy-backend:
+    name: Backend -> Lambda
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Skip gracefully if the backend has not been written yet
+      - name: Check backend
+        id: chk
+        run: |
+          if [ -f backend/src/session.ts ] && [ -f backend/src/post-score.ts ] && [ -f backend/src/get-scores.ts ]; then
+            echo "has=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::backend/src/*.ts puuttuu, backend-deploy ohitetaan"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.chk.outputs.has == 'true'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - if: steps.chk.outputs.has == 'true'
+        run: npm ci
+      - name: Package Lambda functions (esbuild)
+        if: steps.chk.outputs.has == 'true'
+        run: |
+          set -euo pipefail
+          for f in session post-score get-scores; do
+            mkdir -p "build/$f"
+            # AWS SDK v3 is included in the Node.js 22 runtime, so it is not bundled
+            npx esbuild "backend/src/$f.ts" --bundle --platform=node --target=node22 \
+              --format=esm --external:@aws-sdk/* --minify \
+              --outfile="build/$f/index.mjs"
+            (cd "build/$f" && zip -q -r "../$f.zip" index.mjs)
+          done
+      - uses: aws-actions/configure-aws-credentials@v4
+        if: steps.chk.outputs.has == 'true'
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Update functions
+        if: steps.chk.outputs.has == 'true'
+        run: |
+          set -euo pipefail
+          for f in session post-score get-scores; do
+            aws lambda update-function-code --function-name "salipeli-$f" \
+              --zip-file "fileb://build/$f.zip" >/dev/null
+            aws lambda wait function-updated --function-name "salipeli-$f"
+            echo "salipeli-$f päivitetty"
+          done
