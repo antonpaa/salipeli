@@ -98,7 +98,7 @@ Bootstrap: do the first stack creation manually from a laptop with `sam deploy -
 |---|---|---|
 | `index.html`, `game/`, `shared/`, `backend/*.ts`, `backend/build.mjs`, `infra/`, `tests/`, `public/`, `package.json`, `package-lock.json`, `tsconfig.json`, `vite.config.ts` | ~1 MB | **commit** (production) |
 | `CONTRACT.md`, `DELIVERY.md`, `HANDOFF.md`, `docs/` | small | commit (process docs) |
-| `nordic-study/` | 48 KB | commit: it is the source used to bake `game/art/nordic.webp` |
+| `nordic-study/` | 48 KB | commit: it is the source used to bake `game/art/room240/` |
 | `studies/`, `comic-study/` | 80 KB | commit or ignore (owner). Small and harmless; not in the Vite build |
 | `captures/` | **31 MB** PNGs | **exclude** (`captures/` in `.gitignore`). HANDOFF.md links into it; either accept broken links or later commit a curated handful via Git LFS |
 | `dist/`, `backend/dist/` | build output | already ignored (`dist/` matches both) |

@@ -1,16 +1,16 @@
 import Phaser from 'phaser'
 import './gym.css'
 import type { Character, Action, Result, Lift } from '../shared/types'
-import { maxKg, mulberry32, replay, risk } from '../shared/scoring'
+import { maxKg, mulberry32, reach, replay, risk } from '../shared/scoring'
 import b from '../shared/balance.json'
 import fi from './fi.json'
 import { $, ui } from './view'
 import { music, fx } from './audio'
 import { headsUp, Panel, score, moveTitle, placeLabels, markArea } from './hud'
-import { Stage, loadRoom } from './stage'
+import { Stage, loadRoom, OVERLAY } from './stage'
 import { Crowd, Fidget, type Visitor } from './crowd'
 import { Camera } from './camera'
-import { distance, move, route, same, tile, spot, project, unproject, stations, walkable, stationAt, hazardOf, hazardTiles, inHazard, areas, areaCentre, inBox, key, type Point } from './floor'
+import { distance, move, route, same, tile, spot, project, unproject, stations, walkable, stationAt, inHazard, areas, areaCentre, inBox, type Point } from './floor'
 
 type Finish=(r:Result,log:Action[],duration:number)=>void
 let game:Phaser.Game|undefined
@@ -50,10 +50,10 @@ export class Workout extends Phaser.Scene {
   private poseUntil=0
   private pose='idle'
   private plate?:{start:number;origin:Point;direction:number;disc:Phaser.GameObjects.Container}
-  private lastPhase='idle'
   private count=-1
   private isPaused=false
   private finished=false
+  private culled={x:NaN,y:NaN,z:NaN}
   constructor(readonly c:Character,readonly complete:Finish){
     super('Gym');this.state=replay(c,[],0);this.panel=new Panel(c)
   }
@@ -100,7 +100,7 @@ export class Workout extends Phaser.Scene {
     name||=stations.find(s=>same(s,goal))?.name??''
     const v=this.crowd.busy(name)
     if(name&&v){this.art.say(v.id,goal,fi.busy);return}
-    this.target=name;this.path=route(this.pos,goal,this.crowd.avoid(this.elapsed))
+    this.target=name;this.path=route(this.pos,goal)
     this.poseUntil=0
     if(this.path.length)this.cam.follow()
     if(!this.path.length&&same(this.pos,goal))this.arrive()
@@ -135,7 +135,8 @@ export class Workout extends Phaser.Scene {
     if(cmd==='lift'){
       const {kg,reps,exercise:e}=this.panel, viewers=this.crowd.viewers(this.pos,this.elapsed)
       const audience=kg>=maxKg(this.c,e)*b.showLoad?viewers:[]
-      const success=this.rnd()>=risk(this.c,e,kg,reps,this.state.energy,this.state.boost)
+      // risk() is 1 for a lift the body cannot bend into; the draw is kept so the seed stream stays the same.
+      const roll=this.rnd(),success=reach(this.c,e)!=='unbendable'&&roll>=risk(this.c,e,kg,reps,this.state.energy,this.state.boost)
       const lift:Lift={kind:'lift',at:this.elapsed,kg,reps,exercise:e.id,success,viewers:audience.length}
       this.active={lift,audience,rep:0}
       this.panel.close();this.gesture(e.id,0);ui.classList.add('performing')
@@ -173,7 +174,8 @@ export class Workout extends Phaser.Scene {
     this.streak=ok?this.streak+1:0
     this.gesture(ok?'flex':'down',1100);fx(ok?'good':'fail')
     const lines=ok?fi.success:fi.fail
-    this.art.say(this.c.id,this.pos,lines[Math.floor(this.rnd()*lines.length)],ok?'#87ffee':'#ff98a6',25)
+    const line=lines[Math.floor(this.rnd()*lines.length)]
+    this.art.say(this.c.id,this.pos,!ok&&reach(this.c,this.panel.exercise)==='unbendable'?fi.unbendable:line,ok?'#87ffee':'#ff98a6',25)
     for(const [i,v] of audience.entries()){
       v.attention=this.elapsed+16000
       this.art.say(v.id,v.pos,(ok?fi.cheer:fi.laugh)[i%3])
@@ -186,7 +188,7 @@ export class Workout extends Phaser.Scene {
   private drop(){
     // Roll towards the middle of the screen.
     const p=project(this.pos),direction=this.cam.toScreen(p).x>480?-1:1
-    const disc=this.add.container(p.x,p.y-28,[this.add.circle(0,0,13,0x141129),this.add.circle(0,0,10,0xff505c),this.add.circle(0,0,4,0x17142d),this.add.rectangle(0,-7,4,4,0xffdb6a)]).setDepth(592)
+    const disc=this.add.container(p.x,p.y-28,[this.add.circle(0,0,13,0x141129),this.add.circle(0,0,10,0xff505c),this.add.circle(0,0,4,0x17142d),this.add.rectangle(0,-7,4,4,0xffdb6a)]).setDepth(OVERLAY.stars)
     this.plate={start:this.elapsed,origin:p,direction,disc}
   }
   private roll(){
@@ -200,17 +202,9 @@ export class Workout extends Phaser.Scene {
       if(victim){this.art.say(victim.id,victim.pos,fi.ouch);this.apply({kind:'plate',at:this.elapsed});fx('plate')}
     }
   }
-  private etiquette(phase:string){
-    if(phase!==this.lastPhase){
-      this.lastPhase=phase
-      if(phase==='warning'){
-        fx('warn');this.art.say('warning',spot(this.crowd.lane),fi.warning,'#ffdb65',20,b.warningMs,true)
-        // Walk around the lane that just lit up if the current route crosses it.
-        const zone=hazardTiles(this.crowd.lane), goal=this.path.at(-1)
-        if(goal&&this.path.some(p=>zone.has(key(p))))this.path=route(this.pos,goal,zone)
-      }
-    }
-    if(phase==='active'&&inHazard(this.pos,this.crowd.lane)&&!this.busy&&this.elapsed-this.crossed>=b.cooldownMs){
+  /** Hidden etiquette: no cue, only the lifter's reaction when somebody walks in front of a snatch or jerk. */
+  private etiquette(){
+    if(this.crowd.exposed(this.elapsed)&&inHazard(this.pos,this.crowd.lane)&&!this.busy&&this.elapsed-this.crossed>=b.cooldownMs){
       this.crossed=this.elapsed;this.frozen=this.elapsed+b.freezeMs
       this.apply({kind:'cross',at:this.elapsed});this.lockControls();this.art.shake();fx('fail')
       this.art.say('warning',spot(this.crowd.lane),fi.danger,'#ff8e7e',24,b.freezeMs,true)
@@ -235,17 +229,18 @@ export class Workout extends Phaser.Scene {
     // Keep the machine the player walks to, uses or still stands at after a set.
     const here=this.path.length?'':stations.find(s=>same(s,this.pos))?.name??''
     this.crowd.update(now,dt,this.target||this.place||here)
-    const phase=this.crowd.phase(now)
-    this.etiquette(phase)
+    this.etiquette()
     this.cam.locked=!!this.panel.open
     this.cam.update(dt,this.body(),!!this.panel.open)
-    const view=this.cam.view, centre=unproject({x:view.x+view.w/2,y:view.y+view.h/2})
+    const view=this.cam.view
+    if(view.x!==this.culled.x||view.y!==this.culled.y||view.z!==this.culled.z){this.culled=view;this.art.room.cull(view)}
+    const centre=unproject({x:view.x+view.w/2,y:view.y+view.h/2})
     markArea(areas.find(a=>inBox(a,centre))?.name??'')
     if(this.panel.open&&this.count!==this.crowd.viewers(this.pos,now).length)this.refresh()
     if(this.comboUntil<now&&$('#combo').textContent)$('#combo').textContent=''
     // Leave the machine hit area fixed, but keep name tags off passing faces.
     if(!this.panel.open&&!this.active)placeLabels(this.cam,this.pos,[this.pos,...this.crowd.people.map(v=>v.pos)],name=>!!this.crowd.busy(name),this.target)
-    this.art.clear();this.art.floor(this.path,phase,now,phase==='idle'?undefined:hazardOf(this.crowd.lane))
+    this.art.clear();this.art.floor(this.path,'idle',now)
     this.art.frame(view)
     // Off-screen actors cost nothing: no body frame, no shadow, no sprite.
     const seen=(p:Point)=>this.cam.inView(project(p),90,150,50)
@@ -256,7 +251,7 @@ export class Workout extends Phaser.Scene {
     }
     const still=!this.path.length&&!this.panel.open&&!this.busy&&!this.frozen&&this.poseUntil<=now
     const fidget=this.fidget.update(now,still)
-    if(!seen(this.pos)){this.art.hide(this.c.id);return}
+    if(!seen(this.pos)){this.art.hide(this.c.id,true);return}
     const energy=this.state.energy,share=energy/b.maxEnergy,fatigue=share>.6?0:share>=.35?1:share>=.15?2:3
     const pose=this.collapsed?'down':this.active?.lift.exercise??(this.frozen?'idle':this.path.length?'walk':this.poseUntil>now?this.pose:fidget||'idle')
     const f=this.active?frame(now-this.active.lift.at,b.repMs):frame(now,pose==='walk'?510:1100)

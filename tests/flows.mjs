@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 // Independent copy of the shared rules for comparing visible results with replay().
 const bundled=await build({entryPoints:[new URL('../shared/scoring.ts',import.meta.url).pathname],bundle:true,format:'esm',write:false,logLevel:'silent'})
 const scoring=await import('data:text/javascript;base64,'+Buffer.from(bundled.outputFiles[0].text).toString('base64'))
-const {replay,maxKg,exercises}=scoring
+const {replay,maxKg,exercises,reach,risk}=scoring
 const b=(await import('../shared/balance.json',{with:{type:'json'}})).default
 const chars=(await import('data:text/javascript;base64,'+Buffer.from((await build({entryPoints:[new URL('../shared/types.ts',import.meta.url).pathname],bundle:true,format:'esm',write:false,logLevel:'silent'})).outputFiles[0].text).toString('base64'))).characters
 const character=id=>chars.find(c=>c.id===id)
@@ -25,6 +25,12 @@ const spot=name=>{const o=map.layers[0].objects.find(o=>o.point&&o.name===name&&
 const world=p=>({x:760+(p.x-p.y)*37.46261,y:170+(p.x+p.y)*17.52461})
 const zone=lane=>{const o=map.layers[0].objects.find(o=>o.type==='hazard'&&o.properties.some(p=>p.value===lane));return {x:o.x/32,y:o.y/32,w:o.width/32,h:o.height/32}}
 const inside=(z,p)=>p.x>=z.x&&p.x<z.x+z.w&&p.y>=z.y&&p.y<z.y+z.h
+
+// The old deck presets: n % of Wmax in plate steps (down below 90 %, up from 90 %), capped at the load limit.
+const presetKg=(c,e,n)=>{
+  const max=Math.floor(b.maxLoad*maxKg(c,e)/b.kgStep)*b.kgStep, s=maxKg(c,e)*n/100/b.kgStep
+  return Math.min(max,Math.max(1,n>=90?Math.ceil(s):Math.floor(s))*b.kgStep)
+}
 
 async function open(viewport={width:960,height:540}){
   const page=await browser.newPage({viewport,hasTouch:true})
@@ -89,10 +95,10 @@ async function open(viewport={width:960,height:540}){
   },viewers)
   t.outcome=ok=>t.g((g,ok)=>{g.rnd=()=>ok?0.99999:0},ok)
   // Start an NPC platform lift now, on the given lane (the lane is otherwise random); no other lifts follow.
-  t.lane=async lane=>{
+  t.lane=async(lane,kind='snatch')=>{
     await t.g(g=>{g.crowd.due=g.elapsed})
     await t.until(g=>g.crowd.lifting,3000)
-    await t.g((g,lane)=>{const c=g.crowd;c.lane=lane;c.send(c.lifting,g.elapsed,lane);c.due=1e12},lane)
+    await t.g((g,a)=>{const c=g.crowd;c.lane=a.lane;c.kind=a.kind;c.send(c.lifting,g.elapsed,a.lane);c.due=1e12},{lane,kind})
   }
   // Logical 960×540 position of a tile, and the client position of a logical point.
   t.logical=p=>t.g((g,w)=>g.cam.toScreen(w),world(p))
@@ -129,7 +135,11 @@ async function open(viewport={width:960,height:540}){
   }
   t.set=async({move,preset,reps,kg})=>{
     if(move)await t.tap(`[data-do=exercise][data-value=${move}]`)
-    if(preset)await t.tap(`[data-do=preset][data-value="${preset}"]`)
+    // The deck has no % presets any more: a preset is a target weight reached with the kg stepper.
+    if(preset&&kg===undefined){
+      const {c,e}=await t.g(g=>({c:g.c,e:g.panel.exercise.id}))
+      kg=presetKg(c,exercises.find(x=>x.id===e),preset)
+    }
     if(kg!==undefined)for(let i=0;i<200;i++){
       const now=await t.g(g=>g.panel.kg);if(now===kg)break
       await t.tap(`[data-do=kg][data-value="${now<kg?1:-1}"]`)
@@ -216,22 +226,33 @@ const flows={
   async lockedMoves(){
     const t=await open()
     const at={rack:'rack-1',bench:'bench-5',platform:'platform-2',press:'press-1',dumbbells:'dumbbells-2',cable:'cable-cross',extension:'extension-1'}
+    const rank=['open','stiff','unbendable','locked']
     for(const c of chars){
       if(c!==chars[0]){await t.tap('[data-do=pause]');await t.finish();await t.tap('[data-do=again]')}
       await t.start(c.id);await t.quiet()
       for(const [station,name] of Object.entries(at)){
         await t.station(name)
         const moves=exercises.filter(e=>e.station===station)
-        const open=moves.filter(e=>c.L>=e.mobility)
         for(const e of moves){
-          const btn=t.page.locator(`[data-do=exercise][data-value=${e.id}]`)
-          assert.equal(await btn.isDisabled(),c.L<e.mobility,`${c.id} ${e.id} lock`)
-          if(c.L<e.mobility)assert((await btn.innerText()).includes(`Liikkuvuus ei riitä (${e.mobility})`))
+          const btn=t.page.locator(`[data-do=exercise][data-value=${e.id}]`), r=reach(c,e), text=await btn.innerText()
+          // Deadlift, squat, snatch and jerk are selectable for everyone; the rest keep the lock rule.
+          if(['deadlift','squat','snatch','jerk'].includes(e.id))assert.notEqual(r,'locked',`${c.id} ${e.id} available`)
+          assert.equal(r,c.L>=e.mobility?'open':e.stiff==='risk'?'stiff':e.stiff==='fail'?'unbendable':'locked')
+          assert.equal(await btn.isDisabled(),r==='locked',`${c.id} ${e.id} lock`)
+          assert.equal(text.includes(`Liikkuvuus ei riitä (${e.mobility})`),r==='locked',`${c.id} ${e.id} lock text`)
+          assert.equal(text.includes('jäykkä'),r==='stiff'||r==='unbendable',`${c.id} ${e.id} stiff hint`)
         }
+        const best=moves.reduce((x,e)=>rank.indexOf(reach(c,e))<rank.indexOf(reach(c,x))?e:x)
         const pressed=await t.page.locator('[data-do=exercise][aria-pressed=true]').getAttribute('data-value')
-        assert.equal(pressed,(open[0]??moves[0]).id,`${c.id} default at ${station}`)
-        assert.equal(await t.page.locator('[data-do=lift]').isDisabled(),!open.length,`${c.id} lift at ${station}`)
-        if(!open.length)assert.equal(await t.page.locator('#risk').innerText(),'Liikkuvuus ei riitä')
+        assert.equal(pressed,best.id,`${c.id} default at ${station}`)
+        assert.equal(await t.page.locator('[data-do=lift]').isDisabled(),reach(c,best)==='locked',`${c.id} lift at ${station}`)
+        // Risk on the deck is the shared risk(): extra for stiff lifts, 100 % for unbendable ones.
+        for(const e of moves.filter(e=>reach(c,e)!=='locked')){
+          await t.set({move:e.id})
+          const {kg,reps,state}=await t.g(g=>({kg:g.panel.kg,reps:g.panel.reps,state:g.state}))
+          assert.equal(await t.page.locator('#risk').innerText(),`Riski ${Math.round(risk(c,e,kg,reps,state.energy,state.boost)*100)} %`,`${c.id} ${e.id} risk`)
+          if(reach(c,e)==='unbendable')assert.equal(await t.page.locator('#risk').innerText(),'Riski 100 %')
+        }
         await t.tap('[data-do=dismiss]')
       }
       assert.equal((await t.S()).log.length,0)
@@ -239,17 +260,42 @@ const flows={
     await t.close()
   },
 
+  // Snatch and jerk below their mobility always fail, with the "can't bend" line, even on a lucky draw.
+  async unbendable(){
+    const t=await open();await t.start('make');await t.quiet();await t.outcome(true)
+    const make=character('make')
+    for(const move of ['snatch','jerk']){
+      await t.until(g=>!g.busy&&g.elapsed>=g.frozen,10000)
+      await t.station('platform-2')
+      await t.lift({move,preset:90,reps:2})
+      const s=await t.S(), lift=s.log.filter(a=>a.kind==='lift').at(-1)
+      assert.equal(lift.exercise,move);assert.equal(lift.success,false,`${move} always fails`)
+      const said=(await t.events()).said.filter(e=>e.id==='make').at(-1)
+      assert.equal(said.msg,'En mä taivu tähän!')
+      assert.equal(reach(make,exercises.find(e=>e.id===move)),'unbendable')
+    }
+    // Deadlift is stiff for Make but can still succeed.
+    await t.until(g=>!g.busy,10000)
+    await t.station('platform-2');await t.lift({move:'deadlift',preset:50,reps:2})
+    assert.equal((await t.S()).log.filter(a=>a.kind==='lift').at(-1).success,true)
+    assert.notEqual((await t.events()).said.filter(e=>e.id==='make').at(-1).msg,'En mä taivu tähän!')
+    await t.tap('[data-do=pause]');await t.finish()
+    const {log}=await checkBreakdown(t,'make')
+    assert.equal(log.filter(a=>a.kind==='lift').length,3)
+    await t.close()
+  },
+
   async movesAndPresets(){
     const t=await open();await t.start('jonna');await t.quiet()
     const c=character('jonna'),[curl,raise]=['curl','raise'].map(id=>exercises.find(e=>e.id===id))
     const max=e=>Math.floor(b.maxLoad*maxKg(c,e)/b.kgStep)*b.kgStep
-    const preset=(e,n)=>{const s=maxKg(c,e)*n/100/b.kgStep;return Math.min(max(e),Math.max(1,n>=90?Math.ceil(s):Math.floor(s))*b.kgStep)}
+    const preset=(e,n)=>presetKg(c,e,n)
     const kg=()=>t.g(g=>g.panel.kg), reps=async()=>Number(await t.page.locator('#reps').innerText())
     await t.station('dumbbells-2')
+    // No % presets on the compact deck; the first visit starts at 75 % of Wmax.
+    assert.equal(await t.page.locator('[data-do=preset]').count(),0)
     assert.equal(await kg(),preset(curl,75));assert.equal(await reps(),8)
-    assert.equal(await t.page.locator('[data-do=preset][data-value="75"]').getAttribute('aria-pressed'),'true')
-    for(const n of [50,90,100,75]){await t.set({preset:n});assert.equal(await kg(),preset(curl,n),`preset ${n}`)}
-    await t.set({preset:90,reps:11})
+    await t.set({preset:90,reps:11});assert.equal(await kg(),preset(curl,90))
     // Bounds disable their buttons.
     await t.set({kg:max(curl)});assert(await t.page.locator('[data-do=kg][data-value="1"]').isDisabled())
     await t.set({kg:b.kgStep});assert(await t.page.locator('[data-do=kg][data-value="-1"]').isDisabled())
@@ -319,6 +365,17 @@ const flows={
     const ev=await t.events()
     assert.equal(ev.pops.filter(p=>p.d===-100).length,2)
     assert.equal(ev.said.filter(e=>e.msg==='ÄLÄ KULJE EDESTÄ!').length,2)
+    assert.equal(ev.said.filter(e=>e.msg==='Lava varattu!').length,0,'no warning bubble, ever')
+    // A deadlift has no danger zone: standing in front of it through the whole lift is free.
+    await t.until(g=>!g.path.length)
+    await t.floor({x:3,y:11});await t.until(g=>!g.path.length)
+    await t.lane('platform-2','deadlift')
+    await t.until(g=>g.crowd.phase(g.elapsed)==='active',60000)
+    assert.equal(await t.g(g=>g.crowd.lifting.pose),'deadlift')
+    await t.floor({x:5,y:10})
+    await t.until(g=>g.crowd.phase(g.elapsed)==='idle',12000)
+    s=await t.S();assert.equal(s.log.filter(a=>a.kind==='cross').length,2,'no fine for a deadlift')
+    assert.equal((await t.events()).said.filter(e=>e.msg==='ÄLÄ KULJE EDESTÄ!').length,2)
     await t.until(g=>!g.path.length)
     await t.tap('[data-do=pause]');await t.finish()
     const {expected}=await checkBreakdown(t,'jonna')
@@ -457,7 +514,7 @@ const flows={
   },
 
   async exhaustInZone(){
-    // Collapse in the danger zone during the warning: the active lift must not fine a spent player.
+    // Collapse in the (hidden) danger zone during the warm-up: the active lift must not fine a spent player.
     const t=await open();await t.start('make');await t.quiet();await t.outcome(true)
     const kg=Math.floor(b.maxLoad*maxKg(character('make'),exercises[1])/b.kgStep)*b.kgStep
     // Heavy sets, then one trimmed set, so that two roars exhaust the player.
@@ -471,7 +528,7 @@ const flows={
     await t.tap('#roar')
     await t.lane('platform-2')
     await t.until(g=>g.crowd.phase(g.elapsed)==='warning',30000)
-    assert(inside(lane2,(await t.S()).pos),'standing in the lit lane')
+    assert(inside(lane2,(await t.S()).pos),'standing in front of the lane')
     await t.tap('#roar')
     let s=await t.S();assert(s.collapsed);assert.equal(s.state.energy,0)
     await t.adv(2500)
@@ -623,6 +680,10 @@ const flows={
     // Seeded time: somebody chats and several idle poses show up.
     await t.until(g=>window.__chats>0,120000)
     await t.until(g=>window.__poses.size>=4,60000)
+    // Focus: somebody is on their third set at a station they still hold, and it shows as busy.
+    await t.until(g=>g.crowd.people.some(v=>v.station&&v.sets>=2&&v.state!=='walk'&&v!==g.crowd.lifting),120000)
+    const held=await t.g(g=>{const v=g.crowd.people.find(v=>v.station&&v.sets>=2&&v.state!=='walk'&&v!==g.crowd.lifting);return {station:v.station,busy:g.crowd.busy(v.station)===v}})
+    assert(held.busy,`${held.station} stays reserved through the block`)
     const seen=await t.g(()=>({chats:window.__chats,poses:[...window.__poses],lines:window.__lines}))
     assert(seen.poses.includes('chat'),'chat pose seen')
     assert(seen.lines.length>=2)
@@ -718,35 +779,28 @@ const flows={
   },
 
   async hazardAvoidance(){
+    // The danger zone is hidden: the player's route never avoids it, and only snatch/jerk fine.
     const t=await open();await t.start('jonna');await t.quiet()
     await t.floor({x:3,y:9});await t.until(g=>!g.path.length,20000)
-    // No lift: the straight line down the strip is the shortest way.
     await t.floor({x:3,y:13})
     let s=await t.S();assert(s.tiles.some(p=>inside(lane2,p)),'idle route uses the strip')
     await t.floor({x:3,y:13});await t.floor({x:3,y:9});await t.until(g=>!g.path.length)
-    // Lane 2 lit: the same trip goes round its segment, and no fine is due.
-    await t.lane('platform-2')
+    // Snatch on lane 2: no cue at all, and the same straight route is planned during the warm-up.
+    await t.lane('platform-2','snatch')
     await t.until(g=>g.crowd.phase(g.elapsed)==='warning',30000)
-    await t.shot('hazard-warning')
+    assert.equal((await t.events()).said.filter(e=>e.msg==='Lava varattu!').length,0)
     await t.floor({x:3,y:13})
-    s=await t.S();assert(s.path>0);assert(!s.tiles.some(p=>inside(lane2,p)),`route avoids the lit lane: ${JSON.stringify(s.tiles)}`)
-    await t.until(g=>!g.path.length,6000)
-    await t.until(g=>g.crowd.phase(g.elapsed)==='active',3000)
-    await t.adv(500)
-    s=await t.S();assert.deepEqual(s.pos,{x:3,y:13});assert.equal(s.log.filter(a=>a.kind==='cross').length,0)
-    // A walk that is under way when the lane lights up is re-routed.
-    await t.until(g=>g.crowd.phase(g.elapsed)==='idle',10000)
+    s=await t.S();assert(s.path>0);assert(s.tiles.some(p=>inside(lane2,p)),`route goes straight through: ${JSON.stringify(s.tiles)}`)
+    await t.until(g=>g.crowd.phase(g.elapsed)==='idle',15000)
+    await t.until(g=>!g.path.length,8000)
+    // A walk that is under way is never re-routed when the lift starts.
     await t.floor({x:2,y:6});await t.until(g=>!g.path.length)
-    await t.lane('platform-2')
+    await t.lane('platform-2','snatch')
     await t.until(g=>g.crowd.lifting.path.length<=1,15000)
     await t.floor({x:3,y:13})
-    s=await t.S();assert(s.tiles.some(p=>inside(lane2,p)),'still idle: straight route')
     await t.until(g=>g.crowd.phase(g.elapsed)==='warning',3000)
     s=await t.S()
-    assert(!inside(lane2,s.pos),'not in the lane yet when it lights up')
-    assert(!s.tiles.some(p=>inside(lane2,p)),`re-routed at the warning: ${JSON.stringify(s.tiles)}`)
-    await t.until(g=>!g.path.length,6000)
-    assert.equal((await t.S()).log.filter(a=>a.kind==='cross').length,0)
+    assert(s.tiles.some(p=>inside(lane2,p)),`not re-routed at the warm-up: ${JSON.stringify(s.tiles)}`)
     await t.close()
   },
 }

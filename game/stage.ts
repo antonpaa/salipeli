@@ -1,35 +1,21 @@
 import Phaser from 'phaser'
 import { body } from './art/athlete'
-import { project, depth, kindOf, lanes, WORLD, type Point, type Box } from './floor'
+import { project, depthFor, kindOf, lanes, WORLD, BACKGROUND_DEPTH, OVERLAY_DEPTH, type Point, type Box } from './floor'
 import type { View } from './camera'
-import { debugRoom } from './debugroom'
+import { buildRoom, stance, type Room } from './room'
+import { exercises } from '../shared/scoring'
 
 export const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
-// ── Room seam: the room art package replaces this block with game/room.ts ──
-// loadRoom() queues room assets in preload, prefetchRoom() warms the HTTP cache from the roster,
-// buildRoom() adds the room to the scene in world coordinates (1760×1060 logical, see floor.ts).
-// Equipment sprites that must occlude actors use depth(screenY) from floor.ts, like actors do.
-export function loadRoom(_scene:Phaser.Scene){/* The debug room is drawn, nothing to load. */}
-/** Warm the HTTP cache while the player is on the roster. */
-export function prefetchRoom(){}
-function buildRoom(scene:Phaser.Scene){debugRoom(scene)}
-// ── End of room seam ──
-/** Body offset (logical px from the station anchor) and facing on the baked machine.
- * Measured on nordic.webp so seats, pads, rails and pulleys meet hips, feet and hands.
- * The foot ring stays on the anchor; only the body moves onto the machine. */
-export type Stance={dx:number;dy:number;left?:boolean}
-const seated: Record<string,Stance>={bench:{dx:-39,dy:15,left:false},press:{dx:-11,dy:3,left:false},cable:{dx:4,dy:11,left:false},extension:{dx:-13,dy:-12,left:true}}
-export function stance(pose:string,station:string):Stance|undefined{
-  if(pose==='phone')return seated[station]
-  switch(pose){
-    case 'bench':return {dx:-32,dy:16,left:true}
-    case 'press':return {dx:-11,dy:-9,left:false}
-    case 'extension':return {dx:-15,dy:-9,left:true}
-    case 'row':return {dx:-12,dy:-3,left:true}
-    case 'twist':return {dx:4,dy:6,left:true}
-    case 'crunch':return {dx:8,dy:7,left:true}
-  }
-}
+// The 240 m² room art: game/room.ts (baked background chunks + depth-sorted equipment pieces).
+export { loadRoom, prefetchRoom, stance, type Stance } from './room'
+/** Poses that animate their own bar, handle or roller: the station's resting one is hidden meanwhile. */
+const lifts=new Set(exercises.map(e=>e.id))
+/** Platform deck height (logical px): a body steps up onto it over the last tile. */
+const DECK=6
+// Draw order. World: background < floor marks (path) < equipment pieces and actors, by depthFor(ground point).
+// Overlays sit above every world depth.
+const Z={marks:BACKGROUND_DEPTH+1,details:OVERLAY_DEPTH+10,stars:OVERLAY_DEPTH+20,pop:OVERLAY_DEPTH+30,bubble:OVERLAY_DEPTH+40}
+export const OVERLAY=Z
 export class Stage {
   private actors=new Map<string,Phaser.GameObjects.Image>()
   private castShadows=new Map<string,Phaser.GameObjects.Image>()
@@ -61,7 +47,7 @@ export class Stage {
     let shade=this.castShadows.get(id)
     if(!shade){
       const texture=this.scene.textures.createCanvas('shade:'+id,160,44)!
-      shade=this.scene.add.image(0,0,texture).setOrigin(.4,.2).setDepth(2).setAlpha(.26)
+      shade=this.scene.add.image(0,0,texture).setOrigin(.4,.2).setAlpha(.26)
       this.castShadows.set(id,shade)
     }
     if(shade.name!==sig+':'+left){
@@ -76,35 +62,46 @@ export class Stage {
       shade.name=sig+':'+left
     }
     shade.setPosition(p.x,p.y)
+    return shade
   }
-  private shadows:Phaser.GameObjects.Graphics
+  /** Floor marks: path dots and the goal ring (under all equipment). */
+  private marks:Phaser.GameObjects.Graphics
+  /** Per actor: contact shadow, player ring and aura, sorted just behind its body. */
+  private feet=new Map<string,Phaser.GameObjects.Graphics>()
+  /** Station whose resting bar/handle an actor is animating (hidden in the room meanwhile). */
+  private using=new Map<string,string>()
   private details:Phaser.GameObjects.Graphics
+  readonly room:Room
   private bubbles=new Map<string,{text:Phaser.GameObjects.Text;pos:Point;pinned:boolean}>()
   private z=1
   constructor(private scene:Phaser.Scene){
-    buildRoom(scene)
-    this.shadows=scene.add.graphics().setDepth(1)
-    this.details=scene.add.graphics().setDepth(380)
+    this.room=buildRoom(scene)
+    this.marks=scene.add.graphics().setDepth(Z.marks)
+    this.details=scene.add.graphics().setDepth(Z.details)
     scene.events.once('destroy',()=>{
       for(const key of this.frames)this.release(key)
       for(const id of this.castShadows.keys())scene.textures.remove('shade:'+id)
+      this.room.destroy()
     })
   }
-  clear(){this.shadows.clear();this.details.clear()}
+  clear(){this.marks.clear();this.details.clear()}
   /** Hide an actor that is outside the camera view (no body frame is rendered for it). */
-  hide(id:string){this.actors.get(id)?.setVisible(false);this.castShadows.get(id)?.setVisible(false)}
-  floor(path:Point[],phase:string,now:number,zone?:Box){
-    const g=this.shadows
-    if(phase!=='idle'&&zone){
-      const warning=phase==='warning'
-      const col=warning&&(reduced||now%500<250)?0xffcf35:0xff365f
-      g.fillStyle(col,.35).lineStyle(2,col,.9)
-      for(let i=0;i<zone.w;i++)for(let j=0;j<zone.h;j++){
-        const p=project({x:zone.x+i,y:zone.y+j})
-        const points=[{x:p.x-37.46,y:p.y},{x:p.x,y:p.y-17.52},{x:p.x+37.46,y:p.y},{x:p.x,y:p.y+17.52}]
-        g.fillPoints(points,true).strokePoints(points,true)
-      }
-    }
+  hide(id:string,player=false){
+    if(player)this.room.reveal(undefined,0)
+    this.actors.get(id)?.setVisible(false);this.castShadows.get(id)?.setVisible(false);this.feet.get(id)?.setVisible(false)
+    this.use(id,'')
+  }
+  /** Show the resting bar again when the actor leaves; hide it while a lift pose animates its own. */
+  private use(id:string,station:string){
+    const was=this.using.get(id)??''
+    if(was===station)return
+    if(was)this.room.setInUse(was,false)
+    if(station){this.room.setInUse(station,true);this.using.set(id,station)}else this.using.delete(id)
+  }
+  /** Floor marks for the player's route. The platform danger segment is never drawn (owner decision): it stays
+   * in the map and the rules only, so phase and zone are accepted and ignored here. */
+  floor(path:Point[],_phase?:string,_now?:number,_zone?:Box){
+    const g=this.marks
     path.forEach((tile,i)=>{
       const p=project(tile)
       if(i===path.length-1)g.lineStyle(3,0xffda53).strokeEllipse(p.x,p.y,44,21)
@@ -117,17 +114,24 @@ export class Stage {
     this.texture(key,()=>body(id,pose,frame,fatigue))
     let sprite=this.actors.get(id)
     if(!sprite){sprite=this.scene.add.image(0,0,key).setOrigin(.5,1).setScale(.5);this.actors.set(id,sprite)}
-    sprite.setVisible(true);this.castShadows.get(id)?.setVisible(true)
+    let g=this.feet.get(id)
+    if(!g){g=this.scene.add.graphics();this.feet.set(id,g)}
+    sprite.setVisible(true);g.setVisible(true).clear()
+    const d=this.details
     // Step up onto the raised platform over the last tile, also for a lifter waiting at a lane.
     const off=Math.min(...lanes.map(l=>Math.hypot(pos.x-l.x,pos.y-l.y)))
-    if(off<1)p.y-=17*(1-off)
-    const g=this.shadows, d=this.details
-    const s=stance(pose,kindOf(station))
+    if(off<1)p.y-=DECK*(1-off)
+    const s=station?stance(pose,station):undefined
+    // A phone sitter on a bench also clears the resting bar so it does not cut across the body.
+    this.use(id,station&&(lifts.has(pose)||pose==='phone'&&kindOf(station)==='bench')?station:'')
     const at={x:p.x+(s?.dx??0),y:p.y+(s?.dy??0)}
     if(s?.left!==undefined)left=s.left
     // Feet sit a few pixels above the texture edge to leave room for motion.
     const baseline=pose==='down'?0:2
-    this.cast(id,key,at,left,`${id}:${pose}:${Math.floor(frame)}`)
+    // Depth: the ground point under the feet, plus the machine's bias; the player wins exact ties.
+    const z=depthFor(pos.x,pos.y)+(s?.depth??0)+(player?.01:0)
+    this.cast(id,key,at,left,`${id}:${pose}:${Math.floor(frame)}`).setVisible(true).setDepth(z-.02)
+    g.setDepth(z-.01)
     g.fillStyle(0x33271c,.13).fillEllipse(at.x,at.y-2,42,10)
     g.fillStyle(0x241d18,.22).fillEllipse(at.x,at.y-2,31,5)
     if(player){
@@ -152,7 +156,9 @@ export class Stage {
     }
     const jitter=!reduced&&fatigue===3?Math.round(Math.sin(now/31)*1.7):0
     // The player wins ties so a visitor on the same row never hides them.
-    sprite.setTexture(key).setPosition(Math.round(at.x)+jitter,Math.round(at.y)+baseline).setFlipX(left).setDepth(depth(project(pos).y)+(player?.05:0))
+    sprite.setTexture(key).setPosition(Math.round(at.x)+jitter,Math.round(at.y)+baseline).setFlipX(left).setDepth(z)
+    // Never lose the player behind a tall machine: other equipment in front of the body turns see-through.
+    if(player)this.room.reveal({x:sprite.x-sprite.displayWidth*.22,y:sprite.y-sprite.displayHeight*.85,w:sprite.displayWidth*.44,h:sprite.displayHeight*.7},z,station)
   }
   /** Per frame: bubbles follow their speaker; pinned ones (lane warnings) stay inside the view. */
   frame(view:View){
@@ -169,7 +175,7 @@ export class Stage {
   }
   say(id:string,pos:Point,msg:string,color='#fff6d9',size=20,hold=1450,pinned=false){
     this.bubbles.get(id)?.text.destroy()
-    const text=this.scene.add.text(0,0,msg,{fontFamily:'Barlow Condensed',resolution:2,fontStyle:'bold',fontSize:`${size}px`,backgroundColor:'#153b34',color,padding:{x:10,y:5}}).setDepth(420).setOrigin(.5,1)
+    const text=this.scene.add.text(0,0,msg,{fontFamily:'Barlow Condensed',resolution:2,fontStyle:'bold',fontSize:`${size}px`,backgroundColor:'#153b34',color,padding:{x:10,y:5}}).setDepth(Z.bubble).setOrigin(.5,1)
     const bubble={text,pos,pinned}
     this.bubbles.set(id,bubble)
     text.setScale(1/this.z).setPosition(project(pos).x,Math.min(WORLD.height,project(pos).y-95))
@@ -178,10 +184,10 @@ export class Stage {
   /** Score pop beside the player; `right` = the player is on the right of the screen. */
   pop(pos:Point,delta:number,right=false){
     const p=project(pos), x=p.x+(right?-74:74)
-    const t=this.scene.add.text(x,p.y-38,(delta>=0?'+':'')+delta,{fontFamily:'Barlow Condensed',resolution:2,fontStyle:'bold',fontSize:'34px',color:delta>=0?'#85ffee':'#ff6786',stroke:'#153b34',strokeThickness:7}).setOrigin(.5).setDepth(410)
+    const t=this.scene.add.text(x,p.y-38,(delta>=0?'+':'')+delta,{fontFamily:'Barlow Condensed',resolution:2,fontStyle:'bold',fontSize:'34px',color:delta>=0?'#85ffee':'#ff6786',stroke:'#153b34',strokeThickness:7}).setOrigin(.5).setDepth(Z.pop)
     this.scene.tweens.add({targets:t,y:t.y-(reduced?0:44),alpha:0,delay:480,duration:950,onComplete:()=>t.destroy()})
     if(delta>0&&!reduced)for(let i=0;i<14;i++){
-      const star=this.scene.add.rectangle(p.x,p.y-36,5,8,i%2?0xffdb48:0x8affef).setDepth(400)
+      const star=this.scene.add.rectangle(p.x,p.y-36,5,8,i%2?0xffdb48:0x8affef).setDepth(Z.stars)
       this.scene.tweens.add({targets:star,x:p.x+Math.cos(i*2.4)*82,y:p.y-54+Math.sin(i*2.4)*65,angle:235,alpha:0,duration:650,onComplete:()=>star.destroy()})
     }
   }

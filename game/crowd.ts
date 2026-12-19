@@ -1,11 +1,14 @@
-import { spot, distance, stations, uses, lanes, route, move, hazardTiles, passable, kindOf, areas, inBox, key, type Point } from './floor'
+import { spot, same, distance, stations, uses, lanes, route, move, hazardTiles, passable, kindOf, areas, inBox, key, type Point } from './floor'
 import b from '../shared/balance.json'
 import fi from './fi.json'
 import { exercises } from '../shared/scoring'
+import { seated, stance } from './room'
 
 export type Role='lifter'|'fan'|'phone'|'mirror'|'pena'|'runner'|'calis'|'bro'|'pt'|'client'|'stretch'
 type State='rest'|'walk'|'train'|'wait'|'cool'
-export type Visitor={id:Role;pos:Point;path:Point[];state:State;until:number;station:string;pose:string;attention:number;left:boolean;mate?:Visitor}
+export type Visitor={id:Role;pos:Point;path:Point[];state:State;until:number;station:string;pose:string;attention:number;left:boolean;mate?:Visitor
+  /** Sets done in the current block, and the station the previous block used. */
+  sets:number;last:string}
 // Resting spots spread over the hall and the back room (open floor, never a standing spot or the strip).
 export const spots=[{x:5,y:8},{x:4,y:14},{x:6,y:15},{x:10,y:9},{x:17,y:9},{x:22,y:9},{x:15,y:11},{x:19,y:12},{x:12,y:13},{x:11,y:15},{x:16,y:14},{x:22,y:15},{x:26,y:9},{x:27,y:15},{x:4,y:2},{x:6,y:3}]
 for(const s of spots)if(!passable(s))throw Error(`Rest spot ${s.x},${s.y} is not open floor`)
@@ -29,14 +32,20 @@ type Profile={
   social?:number
   /** The escort and the escorted neither lift on the platform nor join chats. */
   pair?:boolean
+  /** Sets per block at one station (default 4) and how much longer each set lasts (cardio, phone). */
+  sets?:number;long?:number
+  /** Multiplier for how long a visitor without equipment stands about. */
+  linger?:number
 }
+/** Between sets the visitor stays at the station for this long. */
+const REST_MS=[3500,3500]
 export const profiles:Record<Role,Profile>={
   lifter:{kinds:['rack','bench','dumbbells','cable'],rest:['recover','watch','drink'],after:['recover','wipe'],social:.12},
-  fan:{kinds:[],rest:['watch','drink','idle'],after:['drink'],social:.3},
-  phone:{kinds:['flatbench','bench'],alt:['flatbench','bench','press','cable','extension'],rest:['scroll'],after:['scroll']},
+  fan:{kinds:[],rest:['watch','drink','idle'],after:['drink'],social:.3,linger:3},
+  phone:{kinds:['flatbench','bench'],alt:['flatbench','bench','press','cable','extension'],rest:['scroll'],after:['scroll'],sets:1,long:7},
   mirror:{kinds:[],names:['mirror'],rest:['wipe','drink','watch'],after:['drink'],show:['pose-double','pose-lat','flex'],social:.1},
   pena:{kinds:['dumbbells','pulldown','shoulderpress','cable','bench'],rest:['drink','stretch-arm','watch'],after:['recover','drink'],social:.12},
-  runner:{kinds:['treadmill','elliptical','bike','rower'],home:'cardio',rest:['drink','watch','stretch-quad'],after:['drink','recover','wipe'],social:.1},
+  runner:{kinds:['treadmill','elliptical','bike','rower'],home:'cardio',sets:1,long:9,rest:['drink','watch','stretch-quad'],after:['drink','recover','wipe'],social:.1},
   calis:{kinds:['dip','pullup','wallbars','abbench','abcrunch','calf','hipthrust'],home:'backroom',rest:['stretch-arm','stretch-side','wipe','watch'],after:['recover','wipe'],social:.1},
   bro:{kinds:['flatbench','bench','cable'],home:'benches',rest:['pose-double','pose-lat','drink','watch'],after:['recover','drink','wipe'],social:.25},
   pt:{kinds:[],rest:['watch'],after:['watch'],pair:true},
@@ -46,12 +55,15 @@ export const profiles:Record<Role,Profile>={
 const roles=Object.keys(profiles) as Role[]
 const places=Object.fromEntries(roles.map(r=>[r,[...of(profiles[r].kinds),...profiles[r].names??[]]])) as Record<Role,string[]>
 const alts=Object.fromEntries(roles.map(r=>[r,profiles[r].alt?of(profiles[r].alt!):everything])) as Record<Role,string[]>
+// The phone scroller only sits where the room art has a seat (room.ts seated()).
+places.phone=places.phone.filter(seated);alts.phone=alts.phone.filter(seated)
 const homes=Object.fromEntries(roles.map(r=>{
   const a=areas.find(a=>a.name===profiles[r].home)
   const own=a?spots.filter(s=>inBox(a,s)):[]
   return [r,own.length?own:spots]
 })) as Record<Role,Point[]>
 // Poses on NPC equipment the room art has no stance for: cardio keeps walking cadence, calisthenics hangs or stands.
+const lying=new Set(['bench','press','row','extension','phone'])
 const onKind:Record<string,string>={treadmill:'walk',elliptical:'walk',flatbench:'bench',pullup:'stretch-reach',wallbars:'stretch-reach',dip:'pose-lat'}
 const lines=fi.npc as Record<string,string|string[]|string[][]>
 const chatter=fi.npc.chat as string[][]
@@ -63,7 +75,7 @@ const screenX=(p:Point)=>p.x-p.y
 
 type Chat={a:Visitor;b:Visitor;lines:string[];i:number;at:number}
 function visitor(id:Role,pos:Point,until:number):Visitor{
-  return {id,pos:{...pos},state:'rest',path:[],until,station:'',pose:profiles[id].rest[0],attention:0,left:false}
+  return {id,pos:{...pos},state:'rest',path:[],until,station:'',pose:profiles[id].rest[0],attention:0,left:false,sets:0,last:''}
 }
 export class Crowd {
   people=[visitor('lifter',spots[3],3000),visitor('fan',spots[4],6900),visitor('phone',spot('bench-5'),5600),visitor('mirror',spot('mirror'),7700),visitor('pena',spots[5],9100),
@@ -73,6 +85,8 @@ export class Crowd {
   private due=10500
   private nextTalk=3900
   private lifter?:Visitor
+  /** What the platform lifter does: only snatch and clean & jerk make the front of the lane dangerous. */
+  kind:'snatch'|'jerk'|'deadlift'='snatch'
   private start=0
   private chats:Chat[]=[]
   private scan=0
@@ -90,9 +104,14 @@ export class Crowd {
   /** Visitors currently talking to each other. */
   get talking(){return this.chats}
   phase(now:number){return !this.lifter||this.lifter.state==='walk'?'idle':now<this.start?'warning':'active'}
-  /** Tiles to route around: the active lane's danger segment while it is telegraphed or in use. */
-  avoid(now:number){return this.phase(now)==='idle'?undefined:hazardTiles(this.lane)}
+  /** Tiles NPCs route around: the active lane's danger segment during a snatch or jerk (the player never sees or avoids it). */
+  avoid(now:number){return this.phase(now)==='idle'||!this.dangerous?undefined:hazardTiles(this.lane)}
+  /** Walking in front is only a problem during a snatch or a clean & jerk. */
+  get dangerous(){return !!this.lifter&&this.kind!=='deadlift'}
+  /** True while an NPC lifter is mid-lift and standing in front of the platform costs a fine. */
+  exposed(now:number){return this.dangerous&&this.phase(now)==='active'}
   private send(v:Visitor,now:number,place?:string){
+    v.last=v.station;v.sets=0
     v.path=route(v.pos,place?spot(place):this.pick(homes[v.id].length&&this.rnd()<.7?homes[v.id]:spots),this.avoid(now));v.station=place??'';v.state='walk';v.pose='walk'
     // The client never walks alone.
     if(v.id==='client')this.escort(this.people.find(w=>w.id==='pt')!,now)
@@ -121,15 +140,19 @@ export class Crowd {
     const client=this.people.find(v=>v.id==='client')!
     if(!this.goNear(pt,now,client.path.at(-1)??client.pos)){pt.state='rest';pt.pose='watch';pt.until=Infinity}
   }
+  private setMs(v:Visitor){return (4000+this.rnd()*4200)*(profiles[v.id].long??1)}
   private poseAt(v:Visitor,station:string){
     if(station==='mirror')return this.pick(profiles.mirror.show!)
-    if(v.id==='phone')return 'phone'
+    if(v.id==='phone')return seated(station)?'phone':'scroll'
     const kind=kindOf(station)
-    return onKind[kind]??exercises.find(e=>e.station===kind)?.id??'idle'
+    const pose=onKind[kind]??exercises.find(e=>e.station===kind)?.id??'idle'
+    // The room's placement wins; without one, sit on the machine's seat (room.ts seated()) or stand.
+    if(stance(pose,station))return pose
+    return seated(station)?'phone':lying.has(pose)?'idle':pose
   }
   private rest(v:Visitor,now:number){
     v.state='rest';v.station=''
-    v.pose=this.pick(profiles[v.id].rest);v.until=v.id==='pt'?Infinity:now+2500+this.rnd()*3700
+    v.pose=this.pick(profiles[v.id].rest);v.until=v.id==='pt'?Infinity:now+(2500+this.rnd()*3700)*(profiles[v.id].linger??1)
     if(v.id==='pt'){
       const client=this.people.find(c=>c.id==='client')!
       this.face(v,client.pos)
@@ -144,10 +167,30 @@ export class Crowd {
       mate.until=Math.max(mate.until,now+9000)
       if(this.goNear(v,now,mate.pos))return
     }
+    if(!p.pair&&this.wants(v,now)&&this.lift(v,now,protectedStation))return
     const own=places[v.id]
-    const prefer=own.length?this.pick(own):this.pick(everything)
-    const place=this.rnd()<.75?prefer:this.pick(alts[v.id])
-    this.send(v,now,!own.length||this.busy(place)||place===protectedStation?undefined:place)
+    if(own.length){
+      // Commit to the next exercise; only fall back to wandering when everything is taken.
+      for(let i=0;i<6;i++){
+        const place=this.rnd()<.75?this.pick(own):this.pick(alts[v.id])
+        if(this.busy(place)||place===protectedStation||place===v.last)continue
+        this.send(v,now,place);return
+      }
+      this.send(v,now);return
+    }
+    // Spectators mostly stay where they are.
+    const onMachine=lanes.some(l=>same(l,{x:Math.round(v.pos.x),y:Math.round(v.pos.y)}))||claimed.has(key({x:Math.round(v.pos.x),y:Math.round(v.pos.y)}))
+    if(onMachine||this.rnd()<.35)this.send(v,now);else this.rest(v,now)
+  }
+  private wants(v:Visitor,now:number){return !this.lifter&&now>=this.due-(v.id==='lifter'?12000:0)}
+  private lift(v:Visitor,now:number,protectedStation:string){
+    const free=lanes.map(l=>l.name).filter(l=>l!==protectedStation)
+    if(!free.length)return false
+    const r=this.rnd()
+    this.kind=r<.3?'deadlift':r<.65?'snatch':'jerk'
+    this.lifter=v;this.lane=this.pick(free);this.send(v,now,this.lane)
+    this.due=now+b.npcLiftMinMs+this.rnd()*(b.npcLiftMaxMs-b.npcLiftMinMs)
+    return true
   }
   /** Somebody standing about who may be talked to. */
   private partner(v:Visitor){
@@ -173,13 +216,10 @@ export class Crowd {
     this.chats.splice(this.chats.indexOf(c),1)
   }
   update(now:number,ms:number,protectedStation:string){
-    if(now>=this.due&&!this.lifter){
-      const free=lanes.map(l=>l.name).filter(l=>l!==protectedStation)
-      const available=this.people.filter(v=>(v.state==='rest'||(v.state==='walk'&&!v.station))&&!v.mate&&!profiles[v.id].pair)
-      if(available.length&&free.length){
-        this.lifter=this.pick(available);this.lane=this.pick(free);this.send(this.lifter,now,this.lane)
-        this.due=now+b.npcLiftMinMs+this.rnd()*(b.npcLiftMaxMs-b.npcLiftMinMs)
-      }
+    if(this.wants({id:'fan'} as Visitor,now)){
+      const available=this.people.filter(v=>((v.state==='rest'&&!v.station)||(v.state==='walk'&&!v.station))&&!v.mate&&!profiles[v.id].pair)
+      const regulars=available.filter(v=>v.id==='lifter')
+      if(available.length)this.lift(regulars.length&&this.rnd()<.6?this.pick(regulars):this.pick(available),now,protectedStation)
     }
     for(const v of this.people){
       if(v.state==='walk'){
@@ -191,18 +231,26 @@ export class Crowd {
         if(v===this.lifter){
           this.start=now+b.warningMs;v.state='wait';v.pose='idle';v.until=this.start
         }else if(v.station){
-          v.state='train';v.until=now+4000+this.rnd()*4200
+          v.state='train';v.sets=0;v.until=now+this.setMs(v)
           v.pose=this.poseAt(v,v.station)
         }else this.rest(v,now)
       }else if(now>=v.until){
         if(v.state==='wait'){
-          v.pose='snatch';v.state='train';v.until=now+b.liftMs
-        }else if(v.state==='train'&&v!==this.lifter&&v.station!=='mirror'&&v.id!=='phone'){
-          // Step back from the machine, wipe it or catch the breath before leaving.
-          v.state='cool';v.pose=this.pick(profiles[v.id].after);v.until=now+1300+this.rnd()*1400
+          v.pose=this.kind;v.state='train';v.until=now+b.liftMs
+        }else if(v.state==='train'&&v!==this.lifter){
+          if(++v.sets<(profiles[v.id].sets??4)){
+            // Between sets: stay at the machine (still reserved) and rest.
+            v.state='rest';v.pose=this.pick(profiles[v.id].rest);v.until=now+REST_MS[0]+this.rnd()*REST_MS[1]
+          }else{
+            // Last set of the block: wipe the machine or catch the breath, then pick the next exercise.
+            v.state='cool';v.pose=this.pick(profiles[v.id].after);v.until=now+1300+this.rnd()*1400
+          }
+        }else if(v.state==='rest'&&v.station){
+          v.state='train';v.until=now+this.setMs(v);v.pose=this.poseAt(v,v.station)
         }else if(v.state==='train'||v.state==='cool'){
           if(v===this.lifter){this.lifter=undefined;this.lane=''}
-          this.send(v,now)
+          v.last=v.station;v.station=''
+          this.decide(v,now,protectedStation)
         }else this.decide(v,now,protectedStation)
       }
     }
@@ -223,7 +271,7 @@ export class Crowd {
         for(let j=i+1;j<n;j++){
           const c=this.people[j]
           if(c.state!=='rest'||c.mate||c.path.length||c.id==='pt'||c.id==='client'||c===this.lifter)continue
-          if(distance(a.pos,c.pos)<2.6&&this.rnd()<.6){this.chat(a,c,now);break}
+          if(distance(a.pos,c.pos)<2.6&&this.rnd()<(a.station||c.station?.03:.6)){this.chat(a,c,now);break}
         }
       }
     }

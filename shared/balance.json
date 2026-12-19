@@ -23,6 +23,7 @@
   "fatigueAt": 0.35,
   "fatigueRisk": 1.2,
   "mobilityRisk": 0.1,
+  "stiffRisk": 0.15,
   "safeReps": 8,
   "repRisk": 0.01,
   "boostRiskReduction": 0.1,

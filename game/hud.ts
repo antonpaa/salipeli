@@ -1,5 +1,5 @@
 import { type Character, type Exercise, type Result, groups } from '../shared/types'
-import { exercises, maxKg, risk } from '../shared/scoring'
+import { exercises, maxKg, reach, risk } from '../shared/scoring'
 import b from '../shared/balance.json'
 import { $, ctl, icon, number, sound, ui } from './view'
 import fi from './fi.json'
@@ -84,6 +84,8 @@ export function score(r:Result){
   $('#roar').classList.toggle('boost',!!r.boost)
 }
 export const moveTitle=(e:Exercise)=>fi.moves[e.id as keyof typeof fi.moves]??e.id
+// Default move at a station: the first one that bends, then a stiff one, then a hopeless one.
+const preference=['open','stiff','unbendable','locked']
 export class Panel {
   exercise!:Exercise
   kg=0
@@ -97,37 +99,41 @@ export class Panel {
     this.open=name;ui.classList.add('choosing')
     const close=ctl('dismiss','close',fi.close)
     this.available=exercises.filter(e=>e.station===kindOf(name))
-    this.select(this.available.find(e=>this.c.L>=e.mobility)??this.available[0])
-    const step=(cmd:string,label:string)=>`<div class="step"><button data-do="${cmd}" data-value="-1" aria-label="${label} −">−</button><div><small>${label}</small><b id="${cmd}"></b></div><button data-do="${cmd}" data-value="1" aria-label="${label} +">+</button></div>`
+    const order=(e:Exercise)=>preference.indexOf(reach(this.c,e))
+    this.select(this.available.reduce((best,e)=>order(e)<order(best)?e:best))
+    const step=(cmd:string,label:string)=>`<div class="step ${cmd}"><button data-do="${cmd}" data-value="-1" aria-label="${label} −">−</button><div><small>${label}</small><b id="${cmd}"></b></div><button data-do="${cmd}" data-value="1" aria-label="${label} +">+</button></div>`
+    const sub=(e:Exercise)=>{
+      const r=reach(this.c,e)
+      if(r==='locked')return `${icon('lock')}${fi.locked} (${e.mobility})`
+      const groups=e.groups.map(g=>fi.groups[g]).join(' + ')
+      return r==='open'?groups:`${groups}<i>${fi.stiff}</i>`
+    }
     $('#panel').innerHTML=`<div class="panel">
-      <div class="moves">${this.available.map(e=>`<button data-do="exercise" data-value="${e.id}" ${this.c.L<e.mobility?'disabled':''}><div>${moveTitle(e)}<small>${this.c.L<e.mobility?`${icon('lock')}${fi.locked} (${e.mobility})`:e.groups.map(g=>fi.groups[g]).join(' + ')}</small></div></button>`).join('')}${close}</div>
-      <div class="presets">${[50,75,90,100].map(n=>`<button data-do="preset" data-value="${n}">${n}%</button>`).join('')}<div id="risk"></div><div id="watchers"></div></div>
-      <div class="controls">${step('kg',fi.weight)}${step('reps',fi.reps)}<button data-do="lift" class="primary">${fi.lift}</button></div></div>`
+      <div class="moves">${this.available.map(e=>`<button data-do="exercise" data-value="${e.id}" ${reach(this.c,e)==='locked'?'disabled':''}><div>${moveTitle(e)}<small>${sub(e)}</small></div></button>`).join('')}${close}</div>
+      <div class="controls">${step('kg',fi.weight)}${step('reps',fi.reps)}<div class="odds"><div id="risk"></div><div id="watchers"></div></div><button data-do="lift" class="primary">${fi.lift}</button></div></div>`
   }
   private select(e:Exercise){
     this.exercise=e
     const prev=this.memory.get(e.id)
-    this.kg=prev?.kg??this.preset(75);this.reps=prev?.reps??8
+    this.kg=prev?.kg??this.start;this.reps=prev?.reps??8
   }
   private get max(){return Math.floor(b.maxLoad*maxKg(this.c,this.exercise)/b.kgStep)*b.kgStep}
-  private preset(n:number){
-    const steps=maxKg(this.c,this.exercise)*n/100/b.kgStep
-    return Math.min(this.max,Math.max(1,n>=90?Math.ceil(steps):Math.floor(steps))*b.kgStep)
+  /** First visit: 75 % of Wmax, rounded down to the plate step (at least one step). */
+  private get start(){
+    return Math.min(this.max,Math.max(1,Math.floor(maxKg(this.c,this.exercise)*b.safeLoad/b.kgStep))*b.kgStep)
   }
   change(cmd:string,v:string){
     if(cmd==='kg')this.kg=Math.max(b.kgStep,Math.min(this.max,this.kg+Number(v)*b.kgStep))
     if(cmd==='reps')this.reps=Math.max(1,Math.min(b.maxReps,this.reps+Number(v)))
-    if(cmd==='preset')this.kg=this.preset(Number(v))
     if(cmd==='exercise')this.select(this.available.find(e=>e.id===v)!)
     this.memory.set(this.exercise.id,{kg:this.kg,reps:this.reps})
   }
   refresh(r:Result,viewers:number){
     if(!this.open)return
-    const e=this.exercise, locked=this.c.L<e.mobility
+    const e=this.exercise, locked=reach(this.c,e)==='locked'
     $('#kg').textContent=number(this.kg)+' kg';$('#reps').textContent=String(this.reps)
     for(const el of ui.querySelectorAll<HTMLButtonElement>('[data-do=exercise]'))el.setAttribute('aria-pressed',String(el.dataset.value===e.id))
-    for(const el of ui.querySelectorAll<HTMLButtonElement>('[data-do=preset]'))el.setAttribute('aria-pressed',String(this.preset(Number(el.dataset.value))===this.kg))
-    for(const el of ui.querySelectorAll<HTMLButtonElement>('.controls button,.presets button')){
+    for(const el of ui.querySelectorAll<HTMLButtonElement>('.controls button')){
       const down=el.dataset.value==='-1'
       el.disabled=locked||el.dataset.do==='kg'&&(down?this.kg<=b.kgStep:this.kg>=this.max)||el.dataset.do==='reps'&&(down?this.reps<=1:this.reps>=b.maxReps)
     }

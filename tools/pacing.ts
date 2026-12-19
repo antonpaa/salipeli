@@ -10,10 +10,10 @@
 //   npx vite-node tools/pacing.ts -- --json /tmp/pacing.json
 import { writeFileSync } from 'node:fs'
 import b from '../shared/balance.json'
-import { exercises, maxKg, mulberry32, replay, risk, scoreLimit } from '../shared/scoring'
+import { exercises, maxKg, mulberry32, reach, replay, risk, scoreLimit } from '../shared/scoring'
 import { characters, groups, type Action, type Character, type Exercise, type Group, type Lift, type Result } from '../shared/types'
 import { Crowd, type Visitor } from '../game/crowd'
-import { distance, move, spot, kindOf, project, route, inHazard, hazardTiles, key, same, stations, WORLD, type Point } from '../game/floor'
+import { distance, move, spot, kindOf, project, route, inHazard, same, stations, WORLD, type Point } from '../game/floor'
 
 // ---------------------------------------------------------------- arguments
 const argv = process.argv.slice(2).filter(a => a !== '--')
@@ -37,7 +37,7 @@ Object.assign(b as Record<string, number>, overrides)
 // Milliseconds of human decision time. These are assumptions, not measurements.
 // pick: after a set (result bubble) until tapping the next station label.
 // panel: reading a deck for a move not tried before; revisit: settings remembered.
-// tap: each extra button press (preset, rep ±, move choice, roar).
+// tap: each extra button press (kg ±, rep ±, move choice, roar). The deck has no % presets: kg is stepped from the remembered/default weight.
 type Think = { pick: number; panel: number; revisit: number; tap: number; start: number }
 const profiles: Record<string, Think> = {
   fast:    { pick: 600,  panel: 1200, revisit: 600,  tap: 250, start: 2000 },
@@ -51,7 +51,14 @@ function preset(c: Character, e: Exercise, n: number) {
   const steps = maxKg(c, e) * n / 100 / b.kgStep
   return Math.min(top(c, e), Math.max(1, n >= 90 ? Math.ceil(steps) : Math.floor(steps)) * b.kgStep)
 }
-const open = (c: Character) => exercises.filter(e => c.L >= e.mobility)
+// Choices a player would make: open and stiff (riskier) lifts. Locked moves can't be picked and players
+// learn at once that an unbendable snatch/jerk always fails, so no strategy picks those.
+const open = (c: Character) => exercises.filter(e => reach(c, e) === 'open' || reach(c, e) === 'stiff')
+// Deck default (game/hud.ts): first open, then stiff, unbendable, locked move; first visit at safeLoad (75 %).
+const rank = ['open', 'stiff', 'unbendable', 'locked']
+const deckDefault = (c: Character, kind: string) =>
+  exercises.filter(x => x.station === kind).reduce((a, x) => rank.indexOf(reach(c, x)) < rank.indexOf(reach(c, a)) ? x : a)
+const startKg = (c: Character, e: Exercise) => Math.min(top(c, e), Math.max(1, Math.floor(maxKg(c, e) * b.safeLoad / b.kgStep)) * b.kgStep)
 
 // ---------------------------------------------------------------- strategies
 type Plan = { station: string; exercise?: Exercise; pct: number; reps: number; roar: boolean; sets: number }
@@ -185,11 +192,12 @@ export function simulate(c: Character, strat: Strategy, seed: number, think: Thi
     if (!place) return
     mode = 'deck'
     const e = plan!.exercise!
-    const def = exercises.find(x => x.station === kindOf(place) && c.L >= x.mobility)!
+    const def = deckDefault(c, kindOf(place))
     let taps = 1 // "Tee sarja"
     if (def.id !== e.id) taps++
     const key = e.id
-    if (!seen.has(key)) { taps += 1 + Math.abs(plan!.reps - 8) } // preset + reps from default 8
+    // kg steps from the 75 % default + reps from default 8 (later visits remember both).
+    if (!seen.has(key)) { taps += Math.round(Math.abs(preset(c, e, plan!.pct) - startKg(c, e)) / b.kgStep) + Math.abs(plan!.reps - 8) }
     if (plan!.roar) taps++
     wakeAt = now + jit(seen.has(key) ? think.revisit : think.panel) + taps * think.tap
     seen.add(key)
@@ -198,7 +206,7 @@ export function simulate(c: Character, strat: Strategy, seed: number, think: Thi
   function go(station: string) {
     const v = crowd.busy(station)
     if (v) return false
-    target = station; path = route(pos, spot(station), crowd.avoid(now))
+    target = station; path = route(pos, spot(station))
     if (!path.length) { if (!same({ x: Math.round(pos.x), y: Math.round(pos.y) }, spot(station))) throw new Error('unreachable station ' + station); arrive() } else mode = 'walk'
     return true
   }
@@ -241,23 +249,13 @@ export function simulate(c: Character, strat: Strategy, seed: number, think: Thi
     if (frozen && now >= frozen) frozen = 0
     // movement, with optional attentive stop before the telegraphed zone
     if (path.length && !frozen) {
-      const phase = crowd.phase(now)
-      const probe = { ...pos }; move(probe, [...path], dt * 0.0044)
-      if (phase !== 'idle' && eventAttentive && !inHazard(pos, crowd.lane) && inHazard(probe, crowd.lane)) r.haltMs += dt
-      else { move(pos, path, dt * 0.0044); r.walkMs += dt; if (!path.length) arrive() }
+      // The danger zone is hidden: the player walks straight through.
+      move(pos, path, dt * 0.0044); r.walkMs += dt; if (!path.length) arrive()
     } else if (frozen) r.frozenMs += dt
     crowd.update(now, dt, target || place)
     const phase = crowd.phase(now)
-    if (phase !== lastPhase) {
-      if (phase === 'warning') {
-        liftEvent++; eventAttentive = me() < strat.attentive
-        // Like Workout.etiquette: re-route around the lane that just lit up if the path crosses it.
-        const zone = hazardTiles(crowd.lane), goal = path.at(-1)
-        if (goal && path.some(p => zone.has(key(p)))) path = route(pos, goal, zone)
-      }
-      lastPhase = phase
-    }
-    if (phase === 'active' && inHazard(pos, crowd.lane) && !busy() && now - crossed >= b.cooldownMs) {
+    if (phase !== lastPhase) { if (phase === 'warning') liftEvent++; lastPhase = phase }
+    if (crowd.exposed(now) && inHazard(pos, crowd.lane) && !busy() && now - crossed >= b.cooldownMs) {
       crossed = now; frozen = now + b.freezeMs; apply({ kind: 'cross', at: now }); r.crossings++
       note(now, `crossed the platform zone -100 (score ${state.score})`)
     }
