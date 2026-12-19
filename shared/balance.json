@@ -1,5 +1,5 @@
 {
-  "maxEnergy": 250,
+  "maxEnergy": 275,
   "energyBase": 0.5,
   "failureCost": 1.2,
   "roarCost": 5,
