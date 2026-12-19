@@ -128,6 +128,74 @@ Consequences the owner must accept or address together with this change:
 
 Because the think-time assumption swings the result by ±35 %, the recommended order is: record 5–10 real sessions first (below), then decide between 200 and 250.
 
+## 240 m² map (package L5a)
+
+Status: simulation only, same caveats as above. Run 19 Dec 2026 on the L1 map (game/gym-240.json: 21 player stations incl. 6 benches, 3 racks, 3 cables, 3 platform lanes) with the **owner's current balance: protein bar and energy shake removed, starting energy `maxEnergy` 275** (commit ea3622e, merged into this branch), scoreLimit 108625.
+
+**What changed in the simulator** (tools/pacing.ts): the bar/shake strategy is gone (no `drinkBelow`, no bar visits, no `shake` action). The old kind → first-station shortcut is gone too. The simulated player chooses a concrete station by name: among the stations of the needed exercise's kind it takes the **nearest free one** (free = not held by an NPC via `crowd.busy(name)` and not in its 10 s "gave up on it" list), distance = real `route()` A* path length on the new map (cached per tile and station). Walks use `route(pos, spot(name), crowd.avoid(now))`, so an active platform-lane danger segment is routed around as in the game, and on a new warning the current path is re-routed if it crosses the lit zone (as `Workout.etiquette` does). NPC lifters pick a free lane (`Crowd.lane`); busy checks and the protected-station reservation are the real `Crowd` code. Kept as before: think-time profiles, strategies, plate roll (direction now towards the world centre, since the sim has no camera), the attentive stop before a lit zone.
+
+**Stale baseline:** the 13×13 numbers earlier in this document (median 3:15, scoreLimit 43923, tiers 100/300/700/1200, shake +10) no longer match the checked-in rules. For an honest comparison the old 13×13 map (commit 09b8205, its own tools/pacing.ts and floor, bar/shake removed the same way) was **re-run with the same balance (maxEnergy 275)** and the same seeds (`i × 7919 + 13`), 40 seeds per cell. The columns below are those re-runs, not the figures above.
+
+Reproduce: `npx vite-node tools/pacing.ts -- --seeds 40 --think sweep`. Old map: `git archive 09b8205` into a temp dir, symlink node_modules, copy the current shared/balance.json, delete the bar/shake lines, same command.
+
+### Typical think profile, 40 seeds × 5 chars × 3 strategies = 600 runs
+
+| | 13×13 (re-run) | 240 m² |
+|---|---|---|
+| median active time | 7:17 | **7:08** |
+| p10 / p90 | 5:51 / 10:03 | 5:54 / 9:35 |
+| runs in 6–10 min | 76 % (13 % under, 11 % over) | **81 %** (12 % under, 7 % over) |
+| sets p50 | 50 | 50 |
+| walk share of active time | 10 % | 10 % |
+| walk seconds per set (cautious / balanced / show-off) | 0.72 / 0.41 / 1.31 | 0.44 / 0.26 / 1.90 |
+| busy-machine denials per run | 31 | 0.2 |
+| busy time share | 10 % | 0 % |
+| platform-zone crossings per run | 0.83 | 0.00 (0.02 with re-routing and attentive stops disabled, tested at maxEnergy 250) |
+| plate hits per run (cautious / balanced / show-off) | 6.2 / 4.3 / 8.6 | 5.1 / 3.5 / 3.9 |
+| 4/4 groups | 100 % | 99 % (show-off 98 %) |
+| negative final score (show-off runs) | 24 % | 20 % |
+| median time to first 4/4 (cautious, balanced / show-off) | 65 s / 108 s | 56–59 s / 113 s |
+| max score observed (all think profiles) | 4237 | 3941 |
+| scoreLimit headroom (108625 / max) | 26× | **28×** |
+
+Per strategy (typical; median, share in 6–10 min): cautious 8:57, 79 % (21 % over 10; 13×13 9:32, 67 %), balanced 6:21, 71 % (29 % under 6; 13×13 6:36, 70 %), show-off 6:45, 94 % (13×13 6:45, 92 %).
+
+Title split, share of runs (typical; <250 / ≥250 / ≥750 / ≥1750 / ≥3000):
+
+| strategy | 13×13 (re-run) | 240 m² |
+|---|---|---|
+| cautious | 0 / 5 / 52 / 44 / 0 | 0 / 1 / 49 / 51 / 0 |
+| balanced | 0 / 4 / 41 / 54 / 2 | 1 / 2 / 40 / 55 / 4 |
+| show-off | 29 / 12 / 29 / 26 / 5 | 28 / 15 / 33 / 24 / 1 |
+| ALL | 10 / 7 / 40 / 41 / 2 | 10 / 6 / 40 / 43 / 2 |
+
+### Think-time sweep (40 seeds per cell, 600 runs per profile)
+
+| profile | median 13×13 → 240 m² | in 6–10 min 13×13 → 240 m² | 240 m² range |
+|---|---|---|---|
+| fast | 6:07 → 5:57 | 54 % → 47 % (rest under 6) | 4:08 – 9:53 |
+| typical | 7:17 → 7:08 | 76 % → **81 %** | 5:02 – 11:59 |
+| slow | 9:45 → 9:25 | 54 % → 59 % (rest over 10) | 6:48 – 18:16 |
+
+### History of this study (240 m² map, typical think, same code)
+
+| rules | median | 6–10 min share |
+|---|---|---|
+| maxEnergy 250 with shake +25 (before the owner decision) | 7:22 | 85 % |
+| maxEnergy 250, shake removed | 6:28 | 67 % |
+| **maxEnergy 275, shake removed (current)** | **7:08** | **81 %** |
+
+(The coordinator's quick check with the old kind → first-station shortcuts gave 6:45 / 53 % for 275; the per-station routing with nearest-free choice adds time because the player visits far, free stations and show-off walks to audiences, and removes busy waiting, net +23 s median and +28 points in the window.)
+
+### Reading
+
+- The new map does **not** change workout length: median, p10 and p90 stay within about ±25 s of the old map in every think profile. The energy budget, not walking, ends the workout. Walking is ~10 % of active time (3–7 % cautious/balanced, ~20 % show-off, which crosses the hall to reach audiences). Duplicate stations (6 benches, 3 racks, 3 cables, 2 dumbbell spots) let cautious/balanced pick a nearby free one, so they walk less per set than on 13×13, while show-off walks more (1.3 → 1.9 s per set).
+- **Gate:** median ≤ 10 min and 6–10 min share ≥ 60 % hold for typical think time (7:08, 81 %). They miss, as on the old map, for slow think time (59 %, 42 % of runs over 10 min, driven by cautious play: median 12:50) and fast think time (47 %, 54 % under 6 min, driven by balanced play: median 5:04). Tuning at 275 therefore sits at the right place for the typical profile; the tails are the think-time uncertainty. No `--set` what-ifs were run; balance.json untouched.
+- Busy machines nearly vanish in simulation (31 → 0.2 refusals per run). Part is real (more stations of a kind), part is that the old simulator always headed to the first station of a kind and this model always prefers a free one. A human tapping a specific busy machine still meets "Hetki vielä!".
+- Platform-lane crossings fall from 0.83 to ~0 per run: the lanes sit in their own corner and re-routing works. The crossing fine and warning are barely exercised in simulation; a human who stands near the lanes is the real test.
+- Show-off stays the high-variance path (20 % of its runs end negative; the top title is rare on both maps).
+- Not modelled: camera (panning, chip taps and drag are free), tap precision on the larger world, early-exit roast (L8), platform lane contention beyond what `Crowd` does. Human sessions remain the only real evidence.
+
 ## Human sessions — not run
 
 Record separately on the production build (`npm run build && npm run preview`), one row per workout: date, device, player (anonymous), character, self-described strategy, first-time or repeat, active time (pause excluded), sets, groups, failures, crossings, score, finish reason. The local result screen plus the submitted action log (`at` of the last action) gives active time. No human sessions were available to this package.

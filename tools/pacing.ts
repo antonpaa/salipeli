@@ -13,7 +13,7 @@ import b from '../shared/balance.json'
 import { exercises, maxKg, mulberry32, replay, risk, scoreLimit } from '../shared/scoring'
 import { characters, groups, type Action, type Character, type Exercise, type Group, type Lift, type Result } from '../shared/types'
 import { Crowd, type Visitor } from '../game/crowd'
-import { distance, move, object, project, route, inHazard, type Point } from '../game/floor'
+import { distance, move, spot, kindOf, project, route, inHazard, hazardTiles, key, same, stations, WORLD, type Point } from '../game/floor'
 
 // ---------------------------------------------------------------- arguments
 const argv = process.argv.slice(2).filter(a => a !== '--')
@@ -57,32 +57,38 @@ const open = (c: Character) => exercises.filter(e => c.L >= e.mobility)
 type Plan = { station: string; exercise?: Exercise; pct: number; reps: number; roar: boolean; sets: number }
 type Ctx = {
   c: Character; now: number; pos: Point; state: Result; crowd: Crowd; rnd: () => number
-  volume: Record<Group, number>; lastStation: string; lastRoar: number; drank: boolean; boostFree?: boolean; avoid: Set<string>
+  volume: Record<Group, number>; lastStation: string; lastRoar: number; boostFree?: boolean; avoid: Set<string>
 }
 type Strategy = {
   name: string
   attentive: number          // chance to stop before entering the zone during a telegraphed lift
-  drinkBelow: number         // drinks once below this share of max energy (the fatigue art shows it)
   quitOnDim: number          // chance per decision to quit once the vignette dims (energy < 15 % of max)
   viewerWait: number         // ms willing to wait at a deck for an audience
   plan(x: Ctx): Plan
 }
+// Real A* path length (tiles) on the 240 m2 map. Cached per (tile, station); planning ignores a hazard that is
+// not lit yet, like the game's tap handler does (it passes crowd.avoid(now), which is undefined while idle).
+const lenCache = new Map<string, number>()
 const walkLen = (from: Point, station: string) => {
-  const p = route(from, object(station)); let d = 0, q = { x: Math.round(from.x), y: Math.round(from.y) }
+  const f = { x: Math.round(from.x), y: Math.round(from.y) }, ck = `${f.x},${f.y}>${station}`
+  const hit = lenCache.get(ck); if (hit !== undefined) return hit
+  const p = route(f, spot(station)); let d = 0, q = f
   for (const r of p) { d += distance(q, r); q = r }
-  return d
+  lenCache.set(ck, d); return d
 }
+/** Every concrete (exercise, station) the player may choose: player stations of the exercise's kind. */
+const spots = (es: Exercise[]) => es.flatMap(e => stations.filter(s => s.kind === e.station).map(s => ({ e, station: s.name })))
 const uncovered = (s: Result) => groups.filter(g => s.coverage[g] < 1)
 function forGroup(x: Ctx, g: Group, jitter: number) {
-  const all = open(x.c).filter(e => e.groups.includes(g))
-  const free = all.filter(e => !x.avoid.has(e.station))
+  const all = spots(open(x.c).filter(e => e.groups.includes(g)))
+  const free = all.filter(o => !x.avoid.has(o.station) && !x.crowd.busy(o.station))
   const opts = free.length ? free : all
-  // Nearest machine with a bit of personal preference noise; best points per energy at that machine.
-  const scored = opts.map(e => ({ e, d: walkLen(x.pos, e.station) + x.rnd() * jitter + (e.station === x.lastStation ? 2 : 0) }))
+  // Nearest free station with a bit of personal preference noise; best points per energy at that station's kind.
+  const scored = opts.map(o => ({ o, d: walkLen(x.pos, o.station) + x.rnd() * jitter + (o.station === x.lastStation ? 2 : 0) }))
   scored.sort((a, b2) => a.d - b2.d)
-  const station = scored[0].e.station
-  const here = opts.filter(e => e.station === station).sort((a, b2) => b2.k / b2.c - a.k / a.c)
-  return here[0]
+  const station = scored[0].o.station
+  const here = opts.filter(o => o.station === station).map(o => o.e).sort((a, b2) => b2.k / b2.c - a.k / a.c)
+  return { e: here[0], station }
 }
 function leastGroup(x: Ctx) {
   const left = uncovered(x.state)
@@ -92,44 +98,39 @@ function leastGroup(x: Ctx) {
   return groups.filter(g => x.volume[g] / total <= min + 0.05)
 }
 const pickOne = <T>(rnd: () => number, a: T[]) => a[Math.floor(rnd() * a.length)]
-// The protein bar and its shake were removed (owner, 19 Dec): there is no energy top-up to plan for.
-function bar(_x: Ctx, _s: Strategy): Plan | undefined { return undefined }
 const strategies: Strategy[] = [
   {
-    name: 'cautious', attentive: 0.9, drinkBelow: 0.6, quitOnDim: 0.6, viewerWait: 0,
+    name: 'cautious', attentive: 0.9, quitOnDim: 0.6, viewerWait: 0,
     plan(x) {
-      const drink = bar(x, this); if (drink) return drink
-      const e = forGroup(x, pickOne(x.rnd, leastGroup(x)), 6)
-      return { station: e.station, exercise: e, pct: x.rnd() < 0.6 ? 50 : 75, reps: x.rnd() < 0.5 ? 5 : 6, roar: x.rnd() < 0.05, sets: 1 + (x.rnd() < 0.4 ? 1 : 0) }
+      const { e, station } = forGroup(x, pickOne(x.rnd, leastGroup(x)), 6)
+      return { station, exercise: e, pct: x.rnd() < 0.6 ? 50 : 75, reps: x.rnd() < 0.5 ? 5 : 6, roar: x.rnd() < 0.05, sets: 1 + (x.rnd() < 0.4 ? 1 : 0) }
     }
   },
   {
-    name: 'balanced', attentive: 0.6, drinkBelow: 0.35, quitOnDim: 0.2, viewerWait: 0,
+    name: 'balanced', attentive: 0.6, quitOnDim: 0.2, viewerWait: 0,
     plan(x) {
-      const drink = bar(x, this); if (drink) return drink
       const left = leastGroup(x)
       // Chase coverage: nearest machine for any still-needed group.
       const cands = left.map(g => forGroup(x, g, 2))
       cands.sort((a, b2) => walkLen(x.pos, a.station) - walkLen(x.pos, b2.station))
-      const e = cands[0]
-      return { station: e.station, exercise: e, pct: 75, reps: 8, roar: !!x.boostFree && x.rnd() < 0.15, sets: 1 + (x.rnd() < 0.3 ? 1 : 0) }
+      const { e, station } = cands[0]
+      return { station, exercise: e, pct: 75, reps: 8, roar: !!x.boostFree && x.rnd() < 0.15, sets: 1 + (x.rnd() < 0.3 ? 1 : 0) }
     }
   },
   {
-    name: 'show-off', attentive: 0.3, drinkBelow: 0.35, quitOnDim: 0, viewerWait: 5000,
+    name: 'show-off', attentive: 0.3, quitOnDim: 0, viewerWait: 5000,
     plan(x) {
-      const drink = bar(x, this); if (drink) return drink
       const need = uncovered(x.state)
-      const pool = open(x.c).filter(e => !x.avoid.has(e.station))
-      const best = (pool.length ? pool : open(x.c)).map(e => {
-        const st = object(e.station)
+      const every = spots(open(x.c)), free = every.filter(o => !x.avoid.has(o.station) && !x.crowd.busy(o.station))
+      const best = (free.length ? free : every).map(({ e, station }) => {
+        const st = spot(station)
         const near = x.crowd.people.filter(v => v.attention <= x.now && v !== x.crowd.lifting && v.pose !== 'phone' && distance(v.pos, st) < b.viewerDistance).length
         const u = e.s * (1 + Math.min(near, b.maxViewers)) + (e.groups.some(g => need.includes(g)) ? 1.5 : 0)
-          - 0.1 * walkLen(x.pos, e.station) - (e.station === x.lastStation ? 1 : 0) + x.rnd() * 1.5
-        return { e, u }
-      }).sort((a, b2) => b2.u - a.u)[0].e
+          - 0.1 * walkLen(x.pos, station) - (station === x.lastStation ? 1 : 0) + x.rnd() * 1.5
+        return { e, station, u }
+      }).sort((a, b2) => b2.u - a.u)[0]
       const roar = x.now - x.lastRoar >= b.hoarseMs || x.rnd() < 0.3
-      return { station: best.station, exercise: best, pct: x.rnd() < 0.5 ? 90 : 100, reps: 3 + Math.floor(x.rnd() * 3), roar, sets: 1 }
+      return { station: best.station, exercise: best.e, pct: x.rnd() < 0.5 ? 90 : 100, reps: 3 + Math.floor(x.rnd() * 3), roar, sets: 1 }
     }
   }
 ]
@@ -139,7 +140,7 @@ type Run = {
   char: string; strategy: string; seed: number; think: string
   activeMs: number; sets: number; failures: number; walkMs: number; haltMs: number; busyMs: number
   frozenMs: number; liftMs: number; plateMs: number; thinkMs: number; crossings: number; plates: number
-  roars: number; drank: boolean; busyDenials: number; groups: number; firstAllMs: number | null
+  roars: number; busyDenials: number; groups: number; firstAllMs: number | null
   score: number; points: number; show: number; fines: number; multiplier: number; unbalanced: boolean
   finish: 'exhausted' | 'quit' | 'cap'; log?: string[]
 }
@@ -154,7 +155,7 @@ export function simulate(c: Character, strat: Strategy, seed: number, think: Thi
   const log: Action[] = []
   let state = replay(c, [], 0)
   let now = 0
-  const pos: Point = { ...object('start') }
+  const pos: Point = { ...spot('start') }
   let path: Point[] = [], target = '', place = ''
   let active: { lift: Lift; audience: Visitor[] } | undefined
   let collapsed = 0, frozen = 0, crossed = -Infinity
@@ -164,7 +165,7 @@ export function simulate(c: Character, strat: Strategy, seed: number, think: Thi
   let lastStation = '', lastRoar = -Infinity
   const r: Run = {
     char: c.id, strategy: strat.name, seed, think: thinkName, activeMs: 0, sets: 0, failures: 0, walkMs: 0, haltMs: 0,
-    busyMs: 0, frozenMs: 0, liftMs: 0, plateMs: 0, thinkMs: 0, crossings: 0, plates: 0, roars: 0, drank: false,
+    busyMs: 0, frozenMs: 0, liftMs: 0, plateMs: 0, thinkMs: 0, crossings: 0, plates: 0, roars: 0,
     busyDenials: 0, groups: 0, firstAllMs: null, score: 0, points: 0, show: 0, fines: 0, multiplier: 1,
     unbalanced: false, finish: 'cap'
   }
@@ -183,9 +184,8 @@ export function simulate(c: Character, strat: Strategy, seed: number, think: Thi
     place = target; target = ''
     if (!place) return
     mode = 'deck'
-    if (place === 'bar') { wakeAt = now + jit(think.revisit) + think.tap; return }
     const e = plan!.exercise!
-    const def = exercises.find(x => x.station === place && c.L >= x.mobility)!
+    const def = exercises.find(x => x.station === kindOf(place) && c.L >= x.mobility)!
     let taps = 1 // "Tee sarja"
     if (def.id !== e.id) taps++
     const key = e.id
@@ -198,8 +198,8 @@ export function simulate(c: Character, strat: Strategy, seed: number, think: Thi
   function go(station: string) {
     const v = crowd.busy(station)
     if (v) return false
-    target = station; path = route(pos, object(station))
-    if (!path.length) arrive(); else mode = 'walk'
+    target = station; path = route(pos, spot(station), crowd.avoid(now))
+    if (!path.length) { if (!same({ x: Math.round(pos.x), y: Math.round(pos.y) }, spot(station))) throw new Error('unreachable station ' + station); arrive() } else mode = 'walk'
     return true
   }
   const CAP = 30 * 60000
@@ -219,7 +219,7 @@ export function simulate(c: Character, strat: Strategy, seed: number, think: Thi
         note(now, `${lift.success ? 'OK  ' : 'FAIL'} ${lift.exercise} ${lift.kg} kg x${lift.reps} viewers ${lift.viewers} -> score ${state.score}`)
         if (r.firstAllMs === null && groups.every(g => state.coverage[g] >= 1)) { r.firstAllMs = now; note(now, 'all four groups covered') }
         if (!lift.success && !collapsed) {
-          const p = project(pos); plate = { start: now, origin: p, dir: p.x > 480 ? -1 : 1 }
+          const p = project(pos); plate = { start: now, origin: p, dir: p.x > WORLD.width / 2 ? -1 : 1 }  // game: towards screen middle; camera-free approximation
         }
         place = ''
         if (!collapsed) {
@@ -249,7 +249,12 @@ export function simulate(c: Character, strat: Strategy, seed: number, think: Thi
     crowd.update(now, dt, target || place)
     const phase = crowd.phase(now)
     if (phase !== lastPhase) {
-      if (phase === 'warning') { liftEvent++; eventAttentive = me() < strat.attentive }
+      if (phase === 'warning') {
+        liftEvent++; eventAttentive = me() < strat.attentive
+        // Like Workout.etiquette: re-route around the lane that just lit up if the path crosses it.
+        const zone = hazardTiles(crowd.lane), goal = path.at(-1)
+        if (goal && path.some(p => zone.has(key(p)))) path = route(pos, goal, zone)
+      }
       lastPhase = phase
     }
     if (phase === 'active' && inHazard(pos, crowd.lane) && !busy() && now - crossed >= b.cooldownMs) {
@@ -264,7 +269,7 @@ export function simulate(c: Character, strat: Strategy, seed: number, think: Thi
       // Quit check (pause -> finish). Active clock stops at pause.
       if (state.energy < 0.15 * b.maxEnergy && log.some(a => a.kind === 'lift') && me() < strat.quitOnDim) { r.finish = 'quit'; note(now, 'quits from pause menu'); break }
       if (!plan) {
-        const ctx: Ctx = { c, now, pos, state: replay(c, log, now), crowd, rnd: me, volume, lastStation, lastRoar, drank: r.drank,
+        const ctx: Ctx = { c, now, pos, state: replay(c, log, now), crowd, rnd: me, volume, lastStation, lastRoar,
           avoid: new Set([...avoid].filter(([, until]) => until > now).map(([k]) => k)) }
         ctx.boostFree = !ctx.state.boost
         plan = strat.plan(ctx); setsLeft = plan.sets; denied = new Map()
