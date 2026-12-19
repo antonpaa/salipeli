@@ -50,10 +50,8 @@ const spec = {
   'Vatsapenkki': { name: 'abbench', type: 'equipment', kind: 'abbench' },
   'Pohjelaite': { name: 'calf', type: 'equipment', kind: 'calf' },
 }
-// Not in the PDF (owner-approved defaults): protein bar island by the entrance, mirror wall behind the dumbbells.
-const extra = [
-  { label: 'Proteiinibaari', name: 'bar', type: 'station', kind: 'bar', box: [24, 11, 2, 2], front: 'n', stand: 'out' },
-]
+// Not in the PDF: the mirror wall behind the dumbbells (owner-approved). The protein bar was removed (owner, 19 Dec).
+const extra = []
 
 const box = it => {
   const x0 = Math.round(tx(it.x)), y0 = Math.round(ty(it.y))

@@ -135,8 +135,6 @@
 <rect x="338.40000000000003" y="193.2" width="416.0" height="0.004" rx="3" fill="none" stroke="#d14d72" stroke-width="2" stroke-dasharray="5 3"/>
 <text x="546.4" y="197.202" text-anchor="middle" fill="#b03060" font-weight="bold"></text>
 <text x="544.0" y="187.39999999999998" text-anchor="middle" fill="#b03060" font-weight="bold">EHDOTUS: peiliseinä</text>
-<rect x="852.0" y="262.0" width="58.0" height="58.0" rx="3" fill="none" stroke="#d14d72" stroke-width="2" stroke-dasharray="5 3"/>
-<text x="881.0000000000001" y="295.0" text-anchor="middle" fill="#b03060" font-weight="bold">Baari</text>
 </g>
 <text x="1024.4" y="40" font-size="13" font-weight="bold">Mitattu pohja 240 m²</text>
 <rect x="1024.4" y="54" width="14" height="12" fill="#d6e4fb" stroke="#55606e" stroke-width=".6"/><text x="1044.4" y="64">Vapaat painot / penkit</text>

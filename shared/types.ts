@@ -10,7 +10,7 @@ export type Group = typeof groups[number]
 export type Exercise = {id:string; station:string; groups:Group[]; base:number; mobility:number; c:number; k:number; s:number}
 // Time is active milliseconds from the start; a lift's `at` is the start of the set.
 export type Lift = {kind:'lift'; at:number; exercise:string; kg:number; reps:number; success:boolean; viewers:number}
-export type Action = Lift | {kind:'roar'|'shake'|'cross'|'plate'; at:number}
+export type Action = Lift | {kind:'roar'|'cross'|'plate'; at:number}
 export type Result = {
   score:number; energy:number; points:number; show:number; fines:number; multiplier:number;
   coverage:Record<Group,number>; unbalanced:boolean; boost:number; expires:number

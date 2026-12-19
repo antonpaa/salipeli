@@ -57,7 +57,7 @@ export function replay(c: Character, actions: Action[], now: number): Result {
   let totalVolume = 0
   let nextAt = 0, lastCross = -Infinity, lastRoar = -Infinity
   let boost = 0, expires = 0
-  let drank = false, mayDropPlate = false
+  let mayDropPlate = false
 
   for (const a of actions) {
     if (!a || !Number.isFinite(a.at) || a.at < nextAt || a.at > now) throw new Error('Invalid action time')
@@ -94,11 +94,6 @@ export function replay(c: Character, actions: Action[], now: number): Result {
         boost = a.at - lastRoar < b.hoarseMs ? b.hoarseBoost : 1
         expires = a.at + b.boostMs
         lastRoar = a.at
-        break
-      case 'shake':
-        if (drank) throw new Error('Shake already used')
-        energy = Math.min(b.maxEnergy, energy + b.shake)
-        drank = true
         break
       case 'cross':
         if (a.at - lastCross < b.cooldownMs) throw new Error('Crossing on cooldown')
@@ -142,7 +137,7 @@ function upperBound(): number {
       lastSet = Math.max(lastSet, b.maxReps * perRep + applause)
     }
   }
-  return Math.ceil((b.maxEnergy + b.shake) * bestRate + lastSet)
+  return Math.ceil(b.maxEnergy * bestRate + lastSet)
 }
 
 export const scoreLimit = upperBound()
