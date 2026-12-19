@@ -90,6 +90,71 @@ The main thread was busy for 2.51 s; the rest was idle. Most of the busy time is
 
 With `EXPERIMENT=plain-texture`, the test applies the change from finding 1 by monkey-patching: `Stage.texture` dropped from 484 → 200 ms (−59 %), `Stage.person` from 595 → 319 ms, and `getImageData` disappeared.
 
+## 240 m² map (debug room) — package L5a re-run
+
+**19 Dec 2026 · same emulation caveats as above (headless desktop Chrome, CPU throttling is main-thread only, GPU not throttled, rAF capped at 60 Hz: not a device sign-off).** Production build of `dev` at 99eb0f8 (L1 map + follow/drag/chip camera), served by `vite preview` on :4199, bundle `index-B61-9UEu.js` (verified in the served HTML before and after the run), 844×390 @ DPR 3. **The room art is still the placeholder debug room** (`game/debugroom.ts`, a runtime canvas, no 663 kB WebP), so load, memory and raster numbers will move when the final room art lands; actors, camera and routing are the real ones.
+
+`tests/perf.mjs` was ported to the new map: stations are addressed by their unique map name (`[data-do=station][data-value=rack-1]`, which works whether or not the label is currently shown), the farthest pair of stations is derived from `game/gym-240.json` with the game's own projection, arrival is detected through the Gym scene (`panel.open`, `path`), and the section list is: idle, **cross** (3 legs between the two stations farthest apart, camera following), **hops** (6 short walks between neighbouring stations), **chips** (every area chip once, 1.7 s dwell: the camera glides over the whole world), **lift** (crowded lifting area: free rack/bench/dumbbell/press/cable station with the most NPCs within 5 tiles, roar + 100 % + 15 reps), result screen. The body-frame LRU instrumentation and the `plain-texture`/`unbounded` experiments are gone (that cache no longer exists in the new actor art); churn now counts new canvas contexts and textures instead.
+
+Reproduce: `npx vite build --outDir /tmp/salipeli-l5a && npx vite preview --outDir /tmp/salipeli-l5a --port 4199 --strictPort & BASE_URL=http://localhost:4199/ DIST=/tmp/salipeli-l5a/assets node tests/perf.mjs fps load memory churn` (plus `profile` against an unminified build).
+
+### Frame rate and main thread
+
+Median FPS was 59.9 in every scenario at 1×, 4× and 6×: p95 frame 16.7–16.8 ms, worst frame 16.8 ms, 0 % of frames > 34 ms, 0 long tasks. Main-thread ms per wall-clock second (task / script / style), the useful headroom number:
+
+| CPU | idle floor | cross hall | short hops | area-chip pans | crowded lift + roar | result screen |
+|---|---|---|---|---|---|---|
+| 1× | 29 / 19 / 0.1 | 33 / 18 / 0.9 | 44 / 18 / 5.1 | 31 / 16 / 0 | 37 / 20 / 0 (3 NPCs near, 1 watcher) | 13 / 2 / 0 |
+| 4× | 123 / 78 / 0 | **225 / 99 / 26** | 170 / 70 / 19 | 105 / 51 / 0.1 | 113 / 58 / 0.6 (2 NPCs, 0 watchers) | 23 / 4 / 0 |
+| 6× | 142 / 92 / 0 | 248 / 105 / 32 | 264 / 102 / 34 | 140 / 66 / 0 | 151 / 74 / 0.6 (2 NPCs, 1 watcher) | 24 / 3 / 0 |
+
+Reading: walking is the heaviest scenario (4×: 225 ms of main thread per second, 22 % busy; 6×: 25–26 %), and its extra cost over idle is **style recalculation (19–34 ms/s) and layout (6–11 ms/s)** from the station labels being re-laid out as the camera moves (the same hot spot as finding 6 below; `placeLabels` still touches only changed values, but every frame of a walk changes some). Area-chip pans, a drag-free glide over the whole 1760×1060 world, cost no more than idle (105 vs 123 ms/s at 4×): culling and the camera are not the problem. The crowded lift costs the same as idle. Shadow-blur repaints run at 22–41 per second in play (24 idle); they are the single most frequent canvas op, and finding 3 still applies. New canvas contexts per second: 7–8 idle (the Phaser texture pipeline), 5–6 while crossing the hall, 0–2.5 otherwise.
+
+CPU profile (crossing the hall ×3, chips, crowded lift, 4×, 37.4 s, unminified build): **83.7 % idle**, 9.9 % `(program)`, Phaser 2.3 %, game code 1.4 %, `drawImage` 0.9 %. Inclusive hot spots: Phaser scene step/render 5.8 % and `Workout.update` 2.9 %; `person` (actor drawing) 1.7 %, `placeLabels` 0.4 % self.
+
+### Cold load (cache disabled, CPU 4×)
+
+| Network | roster interactive | FCP | menu bytes | submit → floor | transfer total |
+|---|---|---|---|---|---|
+| Fast 3G | 4855 ms | 4160 ms | 453 kB | 225 ms | 454 kB |
+| Slow 4G | 3407 ms | 3120 ms | 454 kB | 255 ms | 454 kB |
+| 4G | 1355 ms | 1252 ms | 454 kB | 230 ms | 454 kB |
+
+Payload of all `assets/`: 1.47 MB raw, 506 kB gzip (CDN-compressed, including unused `.woff` fallbacks). **The first workout no longer waits for a room image** because the debug room is drawn at runtime: submit → floor is 0.23 s here against ~2.2 s on the earlier build with the 663 kB WebP (finding 4). Expect that number, and the transfer size, to grow again when the final room art ships; the budget to hold is the one in finding 4.
+
+### 10 consecutive workouts (start → 1-rep set → pause ▸ finish → result → again), after forced GC
+
+| | menu start | after replay 1 | after replay 10 | floor (workout 1 / 10) |
+|---|---|---|---|---|
+| JS heap | 4.56 MB | 5.97 MB | 6.99 MB | 6.12 / 7.26 MB |
+| DOM nodes | 137 | 151 | 152 | 364 / — |
+| JS listeners | 22 | 61 | 61 | 69 / — |
+| window / document / canvas / ui listeners | 17 / 2 / – / 1 | 27 / 14 / 10 / 1 | 27 / 14 / 10 / 1 | |
+| textures on menu | 0 | 4 | 4 | 101 / 124 |
+| scenes on menu | 0 | 0 | 0 | |
+| live canvases | 8 | 18 | 19 | 109 |
+
+DOM nodes, listeners, textures and scenes are flat from the first replay on: **no listener, scene or DOM leak across 10 workouts** (the single canvas click listener and window/pointer listeners added by the camera are removed with the scene; flows.mjs `listenerCleanup` asserts the same). The JS heap on the menu still creeps by 0.05–0.15 MB per replay (5.97 → 6.99 MB, 4 textures and 19 canvases constant): the same slow growth as the earlier 5.53 → 6.56 MB, below 1 MB total, so not a blocker; confirm with `REPLAYS=30` on a device. Canvases created in total reached 1093 after 10 workouts (about 100 per workout), mostly short-lived and reclaimed (19 live).
+
+### Canvas / texture churn over one minute (walk across hall ×3, then chips + a hop, alternating 10 s windows)
+
+| window | scenario | new canvas contexts | new textures | shadow repaints | textures |
+|---|---|---|---|---|---|
+| 0–10 s | walk across hall | 89 | 87 | 605 | 121 |
+| 10–20 s | chips + hop | 17 | 18 | 228 | 139 |
+| 20–30 s | walk across hall | 16 | 16 | 484 | 155 |
+| 30–40 s | chips + hop | 16 | 15 | 337 | 170 |
+| 40–50 s | walk across hall | 8 | 0 | 615 | 170 |
+| 50–60 s | chips + hop | 13 | 0 | 486 | 170 |
+
+New textures are created on demand while the player and NPCs show new poses/directions and **stop after about 40 s at 170 textures** (display list steady at 15–16 objects). That is the cache warming rather than unbounded growth; the cost is paid in the first 10–30 s of the first workout (89 contexts in the first 10 s). A device with little GPU memory should be checked for the 170-texture plateau; the 4-texture menu state shows they are released between workouts.
+
+### Open points for this configuration
+
+- Walking style/layout cost (above) is the first thing to look at on a device. Without code changes it stays inside the 30 FPS budget at 6× in emulation, with ~25 % main-thread use.
+- Everything GPU-bound (backing canvas raster at DPR 3, the large world canvas, blur shadows) is **not** measured by the throttling emulation and needs the hardware pass in [device-checklist.md](device-checklist.md), once with the final room art.
+- Findings 1–2 (body-frame canvas textures and LRU) concerned the Stage frame cache that the new actor art replaced; the relevant numbers (new textures per window) are in the churn table above. Findings 3, 4 (room WebP, now only relevant for the final art) and 6 are still open.
+
 ## Findings, ranked (proposed diffs: not applied, owners in brackets)
 
 ### 1. Body frames become CanvasTextures: every cache miss reads the canvas back [package A, `game/stage.ts`]
