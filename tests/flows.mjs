@@ -79,11 +79,12 @@ async function open(viewport={width:960,height:540}){
   }
   // Freeze every visitor away from the action (back room); optionally keep some at given tiles as viewers.
   t.quiet=(viewers=[])=>t.g((g,viewers)=>{
-    g.crowd.due=1e12;g.crowd.nextTalk=1e12
-    const far=[{x:3,y:1},{x:5,y:2},{x:6,y:4},{x:4,y:3},{x:7,y:2}]
+    g.crowd.due=1e12;g.crowd.nextTalk=1e12;g.crowd.scan=1e12;g.crowd.chats.length=0
+    const far=[{x:3,y:1},{x:5,y:2},{x:6,y:4},{x:4,y:3},{x:7,y:2},{x:2,y:2},{x:6,y:1},{x:5,y:4},{x:3,y:4},{x:7,y:3},{x:9,y:1}]
     g.crowd.people.forEach((v,i)=>{
       const spot=viewers[i]
-      Object.assign(v,{path:[],state:'rest',until:1e12,station:'',pose:'idle',attention:spot?0:1e12,pos:{...(spot??far[i])}})
+      // The regulars stand in the back room and are never picked for a lift (mate = busy talking), like the old cast of five.
+      Object.assign(v,{path:[],mate:i>=5?v:undefined,state:'rest',until:1e12,station:'',pose:'idle',attention:spot?0:1e12,pos:{...(spot??far[i])}})
     })
   },viewers)
   t.outcome=ok=>t.g((g,ok)=>{g.rnd=()=>ok?0.99999:0},ok)
@@ -206,8 +207,8 @@ const flows={
     s=await t.S();assert.deepEqual(s.pos,stopAt);assert.equal(s.panel,'')
     ev=await t.events();assert.equal(ev.said.filter(e=>e.msg==='Seis!').length,1)
     // A floor target works too, and the same tile stops.
-    await t.floor({x:26,y:9});await t.adv(100);assert((await t.S()).path>0)
-    await t.floor({x:26,y:9});assert.equal((await t.S()).path,0)
+    await t.floor({x:26,y:12});await t.adv(100);assert((await t.S()).path>0)
+    await t.floor({x:26,y:12});assert.equal((await t.S()).path,0)
     assert.equal((await t.S()).log.length,0)
     await t.close()
   },
@@ -273,7 +274,7 @@ const flows={
   },
 
   async crossing(){
-    const t=await open();await t.start('jonna')
+    const t=await open();await t.start('jonna');await t.quiet()
     // A failed set first, so the final total is negative.
     await t.outcome(false);await t.station('extension-1');await t.lift({preset:50,reps:2})
     await t.until(g=>!g.plate)
@@ -587,6 +588,44 @@ const flows={
       assert.equal(claim,undefined,`a visitor claimed the player's machine after ${i/2} s`)
     }
     await t.tap('.labels [data-value=extension-1]');await t.until(g=>g.panel.open,1000)
+    await t.close()
+  },
+
+  async crowdLife(){
+    // Eleven visitors, a chat pair and idle poses within seeded time, and a player fidget that stops on a tap.
+    const t=await open();await t.start('jonna')
+    const people=await t.g(g=>g.crowd.people.map(v=>v.id))
+    assert(people.length>=10,`${people.length} visitors`)
+    assert.equal(new Set(people).size,people.length)
+    await t.g(g=>{
+      g.crowd.due=1e12
+      window.__chats=0;window.__poses=new Set();window.__lines=[]
+      const say=g.crowd.say;g.crowd.say=(v,m)=>{window.__lines.push(v.id+':'+m);say(v,m)}
+      g.__watch=g.events.on('update',()=>{
+        const c=g.crowd
+        if(c.chats.length)window.__chats=Math.max(window.__chats,c.chats.length)
+        for(const v of c.people)if(['scroll','watch','drink','wipe','recover','chat','stretch-reach','stretch-quad','stretch-arm','stretch-side','pose-double','pose-lat'].includes(v.pose))window.__poses.add(v.pose)
+      })
+    })
+    // The player stands still: a fidget starts after about four seconds.
+    await t.adv(2500)
+    assert.equal(await t.g(g=>g.fidget.pose),'','no fidget yet')
+    await t.until(g=>g.fidget.pose,3500)
+    const first=await t.g(g=>g.fidget.pose)
+    assert(['stretch-reach','stretch-arm','watch','drink','scroll'].includes(first),first)
+    // A tap on the floor ends it at once and the player walks.
+    await t.floor({x:26,y:12})
+    assert.equal(await t.g(g=>g.fidget.pose),'','tap stops the fidget')
+    await t.until(g=>!g.path.length,15000)
+    await t.until(g=>g.fidget.pose,8000)
+    await t.page.mouse.click(5,5)
+    assert.equal(await t.g(g=>g.fidget.pose),'','a click anywhere stops it')
+    // Seeded time: somebody chats and several idle poses show up.
+    await t.until(g=>window.__chats>0,120000)
+    await t.until(g=>window.__poses.size>=4,60000)
+    const seen=await t.g(()=>({chats:window.__chats,poses:[...window.__poses],lines:window.__lines}))
+    assert(seen.poses.includes('chat'),'chat pose seen')
+    assert(seen.lines.length>=2)
     await t.close()
   },
 

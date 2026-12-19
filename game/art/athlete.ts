@@ -22,6 +22,12 @@ const cast: Record<string,[Cloth,Cloth,number]> = {
   make:[fair,red,2], jonna:[tan,mint,0], tuula:[fair,maize,1],
   tiina:[brown,berry,1], kalle:[fair,azure,0], lifter:[tan,ginger,2],
   fan:[fair,pine,0], phone:[brown,plum,0], mirror:[tan,lime,1], pena:[fair,pine,1],
+  runner:[tan,azure,0], calis:[brown,coal,0], bro:[fair,azure,2], pt:[tan,coal,1], client:[fair,mint,1], stretch:[brown,maize,0],
+}
+/** Area regulars reuse an existing body and face (`as`) with their own palette and hair dye. */
+export const variants: Record<string,{as:string;dye?:string;tone?:string}> = {
+  runner:{as:'jonna',dye:'violet'}, calis:{as:'kalle',dye:'russet'}, bro:{as:'make',dye:'gold'},
+  pt:{as:'tuula',dye:'navy'}, client:{as:'tiina',dye:'gold',tone:'warm'}, stretch:{as:'fan',dye:'violet',tone:'deep'},
 }
 const white = '#fff8e6', ink = '#192123'
 const plus = ([x,y]:Point,u:number,v:number):Point => [x+u,y+v]
@@ -42,13 +48,14 @@ export function drawAthlete(c:CanvasRenderingContext2D,id:string,pose:string,fra
   const [base,shirt,bulk] = cast[id] ?? cast.tuula
   const skin: Cloth = fatigue < 2 ? base : base===brown ? ['#ec9b79','#ba5c4b','#893538'] : ['#ffd1b0','#e89073','#ae4a41']
   const f = frame & 3, bob = [0,-1,0,1][f]
-  const rig = poseRig(id,pose,frame,fatigue,bulk)
+  const look = variants[id], shape = look?.as ?? id
+  const rig = poseRig(shape,pose,frame,fatigue,bulk)
   const idle = isIdlePose(pose)
   const down = pose==='down', bench = pose==='bench', flex = pose==='flex', walking = pose==='walk'
   if(down)c.translate(0,-3)
   const convert = ([x,y]: Point):Point => [x*2.1,106.5-(35-y)*2.85]
   const standing = !['bench','phone','down','press','extension','row','crunch'].includes(pose)
-  const rise = standing ? standRise(id) : 0
+  const rise = standing ? standRise(shape) : 0
   const chest = plus(convert(rig.chest),0,down ? 8 : -2-rise)
   const hip = plus(convert(rig.hip),0,down ? 7 : -1-rise)
   const face = plus(convert(rig.face),0,down ? 9 : bench ? 5 : 8-rise)
@@ -96,7 +103,7 @@ export function drawAthlete(c:CanvasRenderingContext2D,id:string,pose:string,fra
   function box(x:number,y:number,w:number,h:number,color:Paint,r=1){
     c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=color;c.fill()
   }
-  const {arm,leg,torso,grip} = illustrate({c,id,pose,frame,bulk,skin,shirt,arms,legs,shoulder,chest,face,hip})
+  const {arm,leg,torso,grip} = illustrate({c,id:shape,pose,frame,bulk,skin,shirt,arms,legs,shoulder,chest,face,hip})
   function steel(a:Point,b:Point,w:number){
     stroke(a,b,w+.75,coal[2]);stroke(a,b,w,'#767e7d');stroke(plus(a,0,-w*.2),plus(b,0,-w*.2),w*.34,'#e6e4d9')
   }
@@ -157,7 +164,7 @@ export function drawAthlete(c:CanvasRenderingContext2D,id:string,pose:string,fra
     const palm=arms[1][1]
     if(pose==='wipe')towel()
     if(pose==='watch')watchFace()
-    if(pose==='shake'||(id==='pena'&&(pose==='idle'||walking))){
+    if(pose==='shake'||(shape==='pena'&&(pose==='idle'||walking))){
       at(palm,pose==='shake'?[0,-.5,-1.76,-.6][f]:.12,()=>{
         box(-4,-9,8,15,tone(mint,4),2);box(-4.5,-11,9,3.2,white);box(-3,-13,3,2.2,ginger[1])
         box(0,-6,3,2,white)
@@ -194,7 +201,7 @@ export function drawAthlete(c:CanvasRenderingContext2D,id:string,pose:string,fra
   torso()
   if(!open)arm(0)
   farHand?.();nearHand?.()
-  paintFace(c,face,id,pose,frame,fatigue)
+  paintFace(c,face,shape,pose,frame,fatigue,look?.dye,look?.tone)
   if(rig.bar==='front')barbell()
   if(pose==='raise'||pose==='overhead'||pose==='curl')for(const [,p] of arms){
     steel(plus(p,-8,0),plus(p,8,0),2.4)

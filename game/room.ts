@@ -86,7 +86,7 @@ export type Stance={dx:number;dy:number;left?:boolean;depth?:number}
 type Table=Partial<Record<string,Stance>>
 // Measured on the 240 bake (tests/room.mjs → /tmp/salipeli-l2-caps/stance-*.png), keyed by kind and approach side.
 // An exercise pose or 'phone' (sitting NPC) uses its own entry; '*' covers other standing poses (idle, flex, idles);
-// walk/down never get a stance.
+// down never gets a stance.
 const tile=(x:number,y:number)=>({dx:(x-y)*KX,dy:(x+y)*KY})
 const T=(x:number,y:number,rest:Omit<Stance,'dx'|'dy'>={},lift=0):Stance=>{const t=tile(x,y);return {...rest,dx:t.dx,dy:t.dy-lift}}
 const over=KY*.75 // ahead of the anchor tile's front half, still behind the next tile
@@ -108,8 +108,8 @@ const stances:Record<string,Table>={
   // The deck height itself is added by Stage (a body steps up onto the platform over the last tile).
   'platform:e':{snatch:T(-.15,0,{left:false}),jerk:T(-.15,0,{left:false}),deadlift:T(-.15,0,{left:false}),'*':T(-.15,0,{})},
   // NPC equipment ('use' points): seats for the sitting phone pose, decks for standing idles.
-  'flatbench:w':{phone:T(0,.3,{left:true,depth:over},seat(.35))},
-  'flatbench:e':{phone:T(0,.3,{left:false,depth:over},seat(.35))},
+  'flatbench:w':{bench:T(.4,0,{left:false,depth:over}),phone:T(0,.3,{left:true,depth:over},seat(.35))},
+  'flatbench:e':{bench:T(-.4,0,{left:true,depth:over}),phone:T(0,.3,{left:false,depth:over},seat(.35))},
   'pulldown:n':{phone:T(0,.5,{left:false,depth:KY*1.2},seat(.3))},
   'shoulderpress:n':{phone:T(0,.25,{left:true,depth:KY},seat(.35))},
   'abcrunch:w':{phone:T(1.3,.5,{left:false,depth:KY*2.2},seat(.35))},
@@ -130,6 +130,7 @@ const table=(station:string)=>{
 export const seated=(station:string)=>!!table(station)?.phone
 export function stance(pose:string,station:string):Stance|undefined{
   const t=table(station)
-  const v=t&&(t[pose]??(pose==='walk'||pose==='down'?undefined:t['*']))
+  // 'walk' at a station only happens on cardio decks (treadmill, elliptical), so it takes the '*' entry too.
+  const v=t&&(t[pose]??(pose==='down'?undefined:t['*']))
   return v&&{...v,dx:Math.round(v.dx),dy:Math.round(v.dy)}
 }

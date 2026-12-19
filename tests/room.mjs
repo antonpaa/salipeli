@@ -86,7 +86,7 @@ try{
   for(const s of spots){
     const sig=`${s.kind}:${s.model}:${s.front}`
     if(seen.has(sig)||s.kind==='dumbbells'||s.kind==='bar')continue;seen.add(sig)
-    const poses=s.type==='station'?[...moves[s.kind],...(['rack','platform'].includes(s.kind)?[]:['phone'])]:['phone','idle']
+    const poses=s.type==='station'?[...moves[s.kind],...(['rack','platform'].includes(s.kind)?[]:['phone'])]:[...(s.kind==='flatbench'?['bench']:[]),'phone','idle']
     for(const pose of poses){
       const [cx,cy]=P(s.x,s.y),clip=[cx-90,cy-130,180,160]
       const frames=[]
